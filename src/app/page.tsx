@@ -31,6 +31,7 @@ import {
   getDayNumber,
   getTierMeta,
   TRACK_LABELS,
+  type TierKey,
   type TrackKey,
 } from "@/lib/scoring";
 
@@ -69,6 +70,8 @@ export default function HomePage() {
     gamesPlayed: 0,
   });
   const [pendingReveal, setPendingReveal] = useState<RoundRecord | null>(null);
+  const [diveTier, setDiveTier] = useState<TierKey | null>(null);
+  const [isDiving, setIsDiving] = useState(false);
   const [howToOpen, setHowToOpen] = useState(false);
 
   // Hydrate from localStorage on mount
@@ -90,6 +93,8 @@ export default function HomePage() {
     (nextTrack: TrackKey) => {
       setTrack(nextTrack);
       setPendingReveal(null);
+      setDiveTier(null);
+      setIsDiving(false);
       const saved = loadDailySession(utcDate, nextTrack);
       setSession(saved ?? createFreshSession(utcDate, nextTrack));
     },
@@ -109,6 +114,8 @@ export default function HomePage() {
 
   const handleRoundComplete = useCallback((record: RoundRecord) => {
     setPendingReveal(record);
+    setDiveTier(record.tier === "miss" ? "miss" : "common");
+    setIsDiving(record.tier !== "miss");
     setSession((prev) => {
       const nextRounds = [...prev.rounds, record];
       const nextScore = nextRounds.reduce((sum, r) => sum + r.points, 0);
@@ -122,8 +129,18 @@ export default function HomePage() {
     });
   }, []);
 
+  const handleDiveUpdate = useCallback(
+    (tier: TierKey | null, descending: boolean) => {
+      setDiveTier(tier);
+      setIsDiving(descending);
+    },
+    []
+  );
+
   const handleAdvanceFromReveal = useCallback(() => {
     setPendingReveal(null);
+    setDiveTier(null);
+    setIsDiving(false);
     setSession((prev) => {
       const nextIndex = prev.currentRoundIndex + 1;
       if (nextIndex >= DAILY_QUESTION_COUNT) {
@@ -153,16 +170,37 @@ export default function HomePage() {
     const fresh = createFreshSession(utcDate, track);
     saveDailySession(fresh);
     setPendingReveal(null);
+    setDiveTier(null);
+    setIsDiving(false);
     setSession(fresh);
   }, [track, utcDate]);
 
   const currentPrompt = dailyPrompts[session.currentRoundIndex];
   const dayNumber = getDayNumber(utcDate);
-  const activeTier = pendingReveal ? pendingReveal.tier : null;
+  const activeTier = pendingReveal ? diveTier ?? pendingReveal.tier : null;
+  const landedTier = pendingReveal && !isDiving ? pendingReveal.tier : null;
   const completedTiers = session.rounds.map((r) => r.tier);
+  const visibleRoundTiers =
+    pendingReveal && isDiving ? completedTiers.slice(0, -1) : completedTiers;
+  const activeGlowColor = activeTier ? getTierMeta(activeTier).color : null;
 
   return (
-    <div className="min-h-screen bg-[#0D1117] bg-terminal-grid text-[#E6EDF3]">
+    <div
+      className={`relative min-h-screen bg-[#0D1117] bg-terminal-grid text-[#E6EDF3] ${
+        isDiving ? "bg-terminal-grid-diving" : ""
+      }`}
+    >
+      {/* Subtle tier-tinted radial glow during Stack Dive */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 transition-opacity duration-500"
+        style={{
+          opacity: activeGlowColor ? 1 : 0,
+          background: activeGlowColor
+            ? `radial-gradient(ellipse at 50% 20%, ${activeGlowColor}1A 0%, transparent 65%)`
+            : "none",
+        }}
+      />
       <Header
         selectedTrack={track}
         onSelectTrack={handleTrackChange}
@@ -337,6 +375,7 @@ export default function HomePage() {
                   roundIndex={session.currentRoundIndex}
                   totalRounds={DAILY_QUESTION_COUNT}
                   onAdvance={handleAdvanceFromReveal}
+                  onDiveUpdate={handleDiveUpdate}
                 />
               ) : currentPrompt ? (
                 <GameBoard
@@ -379,7 +418,10 @@ export default function HomePage() {
             <div className="space-y-4">
               <StackMeter
                 activeTier={activeTier}
-                roundTiers={completedTiers}
+                activeDescentTier={diveTier}
+                isDescending={isDiving}
+                landedTier={landedTier}
+                roundTiers={visibleRoundTiers}
               />
 
               <div className="rounded-xl border border-[#30363D] bg-[#161B22] p-4 font-mono text-xs text-[#8B949E]">
