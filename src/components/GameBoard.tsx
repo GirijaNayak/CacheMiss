@@ -272,7 +272,7 @@ export function GameBoard({
           </div>
 
           <span className="font-pixel text-[10px] text-[#38BDF8]">
-            ▼ rarer answers dive deeper ▼
+            ▼ rarer answers trace deeper ▼
           </span>
         </div>
 
@@ -354,7 +354,7 @@ export function GameBoard({
                 <span>Checking...</span>
               </>
             ) : (
-              <span>DIVE</span>
+              <span>EXEC</span>
             )}
           </button>
         </div>

@@ -66,8 +66,8 @@ export default function HomePage() {
   const [howToOpen, setHowToOpen] = useState(false);
   const [timeRemainingSec, setTimeRemainingSec] = useState<number | null>(null);
 
-  // Living StackWorldCanvas state
-  const [cameraDepthMeters, setCameraDepthMeters] = useState(0);
+  // Living StackWorldCanvas state (in bytes along 4 KB memory page 0x0000..0x1000)
+  const [cameraBytes, setCameraBytes] = useState(0);
   const [diveVelocity, setDiveVelocity] = useState(0);
   const [diveActiveTier, setDiveActiveTier] = useState<TierKey | null>(null);
   const [isDiving, setIsDiving] = useState(false);
@@ -77,8 +77,8 @@ export default function HomePage() {
   const [lockBurstKey, setLockBurstKey] = useState(0);
 
   const returnRafRef = useRef<number | null>(null);
-  const cameraDepthRef = useRef(0);
-  cameraDepthRef.current = cameraDepthMeters;
+  const cameraBytesRef = useRef(0);
+  cameraBytesRef.current = cameraBytes;
 
   useEffect(() => {
     const todayUtc = getUtcDateString();
@@ -104,9 +104,9 @@ export default function HomePage() {
 
   const animateCameraBackToSurface = useCallback(() => {
     cancelReturnAnimation();
-    const startDepth = cameraDepthRef.current;
-    if (startDepth <= 1) {
-      setCameraDepthMeters(0);
+    const startBytes = cameraBytesRef.current;
+    if (startBytes <= 4) {
+      setCameraBytes(0);
       setDiveVelocity(0);
       setDiveActiveTier(null);
       return;
@@ -117,14 +117,14 @@ export default function HomePage() {
     const tick = (now: number) => {
       const p = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
-      const nextDepth = startDepth * (1 - eased);
-      setCameraDepthMeters(nextDepth);
-      setDiveVelocity(-startDepth / (duration / 1000));
+      const nextBytes = startBytes * (1 - eased);
+      setCameraBytes(nextBytes);
+      setDiveVelocity(-startBytes / (duration / 1000));
       if (p < 1) {
         returnRafRef.current = window.requestAnimationFrame(tick);
       } else {
         returnRafRef.current = null;
-        setCameraDepthMeters(0);
+        setCameraBytes(0);
         setDiveVelocity(0);
         setDiveActiveTier(null);
       }
@@ -142,7 +142,7 @@ export default function HomePage() {
       cancelReturnAnimation();
       setTrack(nextTrack);
       setPendingReveal(null);
-      setCameraDepthMeters(0);
+      setCameraBytes(0);
       setDiveVelocity(0);
       setDiveActiveTier(null);
       setIsDiving(false);
@@ -154,9 +154,9 @@ export default function HomePage() {
     [cancelReturnAnimation, utcDate]
   );
 
-  const handleBeginDive = () => {
+  const handleBootRun = () => {
     cancelReturnAnimation();
-    setCameraDepthMeters(0);
+    setCameraBytes(0);
     setSession((prev) => {
       const next: DailySessionState = {
         ...prev,
@@ -197,14 +197,14 @@ export default function HomePage() {
 
   const handleCameraUpdate = useCallback(
     (cam: {
-      depthMeters: number;
+      bytes: number;
       velocity: number;
       activeTier: TierKey | null;
       isDiving: boolean;
       trapActive: boolean;
       lockBurst: boolean;
     }) => {
-      setCameraDepthMeters(cam.depthMeters);
+      setCameraBytes(cam.bytes);
       setDiveVelocity(cam.velocity);
       setDiveActiveTier(cam.activeTier);
       setIsDiving(cam.isDiving);
@@ -253,7 +253,7 @@ export default function HomePage() {
     const fresh = createFreshSession(utcDate, track);
     saveDailySession(fresh);
     setPendingReveal(null);
-    setCameraDepthMeters(0);
+    setCameraBytes(0);
     setDiveVelocity(0);
     setDiveActiveTier(null);
     setIsDiving(false);
@@ -283,7 +283,7 @@ export default function HomePage() {
     <div className="relative min-h-screen w-full overflow-x-hidden text-[#E6EDF3]">
       {/* Full-bleed 60fps Pixel-Art World Canvas */}
       <StackWorldCanvas
-        cameraDepthMeters={cameraDepthMeters}
+        cameraBytes={cameraBytes}
         diveVelocity={diveVelocity}
         mode={worldMode}
         activeTier={diveActiveTier}
@@ -335,7 +335,8 @@ export default function HomePage() {
                 Cache<span className="root-cause-text-gradient">Miss</span>
               </h1>
               <p className="font-display mt-3 max-w-xl text-base font-bold text-[#E6EDF3] drop-shadow-[2px_2px_0_#000] sm:text-lg">
-                Common answers stay on the surface. Rarer answers dive deeper.
+                Common answers stay at the UI layer. Rarer answers trace down to
+                bare metal.
               </p>
 
               {/* Compact Translucent Track Selector */}
@@ -379,14 +380,14 @@ export default function HomePage() {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#1e293b] pt-4">
                   <button
                     type="button"
-                    onClick={handleBeginDive}
+                    onClick={handleBootRun}
                     className="pixel-btn inline-flex cursor-pointer items-center gap-2 bg-[#FF4D6D] px-6 py-3 font-pixel text-sm font-bold text-white"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     <span>
                       {session.rounds.length > 0
-                        ? `RESUME DIVE (${session.rounds.length}/7)`
-                        : "BEGIN DIVE"}
+                        ? `RESUME RUN (${session.rounds.length}/7)`
+                        : "BOOT RUN"}
                     </span>
                   </button>
 

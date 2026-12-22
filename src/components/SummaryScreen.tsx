@@ -20,9 +20,12 @@ import {
 } from "@/lib/daily";
 import {
   formatShareText,
+  formatStackBytes,
   getDayNumber,
   getDepthRank,
+  getMaxHexAddress,
   getTierMeta,
+  getTotalStackBytes,
   TRACK_LABELS,
   type TrackKey,
 } from "@/lib/scoring";
@@ -50,7 +53,9 @@ export function SummaryScreen({
 
   const dayNumber = getDayNumber(session.utcDate);
   const rank = getDepthRank(session.totalScore);
-  const totalDepthMeters = session.totalScore * 10;
+  const tiers = session.rounds.map((r) => r.tier);
+  const totalStackBytes = getTotalStackBytes(tiers);
+  const maxHexAddr = getMaxHexAddress(tiers);
 
   const toggleDrawer = (promptId: string) => {
     setOpenDrawerIds((prev) => ({
@@ -129,7 +134,7 @@ export function SummaryScreen({
                 </span>
               </div>
               <div className="font-pixel text-[9px] text-[#38BDF8]">
-                {totalDepthMeters.toLocaleString()}m TOTAL DEPTH
+                {formatStackBytes(totalStackBytes)} STACK DEPTH • MAX {maxHexAddr}
               </div>
             </div>
 

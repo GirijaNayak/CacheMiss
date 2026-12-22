@@ -5,7 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HelpCircle, Swords, Terminal, Volume2, VolumeX } from "lucide-react";
 import { QUESTION_TIME_SECONDS, type RoundRecord } from "@/lib/daily";
-import { getTierMeta, type TrackKey } from "@/lib/scoring";
+import {
+  formatStackBytes,
+  getTierMeta,
+  getTotalStackBytes,
+  type TrackKey,
+} from "@/lib/scoring";
 import { isMuted, toggleMuted } from "@/lib/sound";
 
 interface HeaderProps {
@@ -130,7 +135,7 @@ export function Header({
     setMuted(toggleMuted());
   };
 
-  const totalDepthMeters = totalScore * 10;
+  const totalStackBytes = getTotalStackBytes(rounds.map((r) => r.tier));
 
   return (
     <header className="sticky top-0 z-40 border-b-2 border-[#1e293b] bg-[#070b14]/85 backdrop-blur-md">
@@ -254,9 +259,9 @@ export function Header({
 
               <div className="hidden items-center gap-2.5 rounded-sm border-2 border-[#1e293b] bg-[#0a101d]/90 px-2.5 py-1 shadow-[2px_2px_0_#000] lg:flex">
                 <div className="font-pixel text-[10px] text-[#94A3B8]">
-                  DEPTH{" "}
+                  STACK{" "}
                   <span className="text-[#38BDF8] tabular-nums">
-                    {totalDepthMeters}m
+                    {formatStackBytes(totalStackBytes)}
                   </span>
                 </div>
                 <span className="h-3 w-0.5 bg-[#1e293b]" />

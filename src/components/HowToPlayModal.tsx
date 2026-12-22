@@ -44,8 +44,8 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
               HOW TO PLAY CACHEMISS
             </h2>
             <p className="mt-1.5 font-mono text-xs text-[#94A3B8]">
-              Common answers stay on the surface. Trigger a cache miss by
-              diving deeper into the computing stack.
+              Common answers stay at the UI layer. Rarer answers trace down to
+              bare metal — deeper stack addresses score higher.
             </p>
           </div>
           <button
@@ -74,11 +74,11 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
             <div className="pixel-panel bg-[#070b14] p-3">
               <div className="flex items-center gap-2 font-pixel text-[10px] font-bold text-[#22C55E]">
                 <Layers className="h-3.5 w-3.5" />
-                <span>RARITY DIVE</span>
+                <span>STACK DEPTH</span>
               </div>
               <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#94A3B8]">
-                Obvious answers stop at UI (10 pts / 100m). Rare engineering
-                pulls plunge to Root Cause (100 pts / 1000m).
+                Obvious answers stop at UI (10 pts / 0x0100). Rare pulls trace
+                all the way to Root Cause (100 pts / 0x1000).
               </p>
             </div>
             <div className="pixel-panel bg-[#070b14] p-3">
@@ -90,7 +90,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
                 <kbd className="rounded-[2px] border border-[#334155] bg-[#11192c] px-1 py-0.5 text-[#E6EDF3]">
                   Enter
                 </kbd>{" "}
-                dives / snaps / advances.{" "}
+                executes / snaps / advances.{" "}
                 <kbd className="rounded-[2px] border border-[#334155] bg-[#11192c] px-1 py-0.5 text-[#E6EDF3]">
                   Esc
                 </kbd>{" "}
