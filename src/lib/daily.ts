@@ -36,7 +36,7 @@ export interface StreakState {
   gamesPlayed: number;
 }
 
-const STREAK_STORAGE_KEY = "stacktrace_streak_v1";
+const STREAK_STORAGE_KEY = "cachemiss_streak";
 
 export function getUtcDateString(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10);
@@ -132,7 +132,7 @@ export function getDeepCutsForPrompt(promptId: string, count = 3) {
 }
 
 export function getDailyStorageKey(utcDate: string, track: TrackKey): string {
-  return `stacktrace_daily_${utcDate}_${track}`;
+  return `cachemiss_daily_${utcDate}_${track}`;
 }
 
 export function loadDailySession(

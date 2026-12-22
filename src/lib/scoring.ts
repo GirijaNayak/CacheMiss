@@ -171,7 +171,7 @@ export function getDepthRank(totalScore: number): DepthRank {
   }
   return {
     title: "Segmentation Fault",
-    subtitle: "Core dumped. Better luck on tomorrow's trace.",
+    subtitle: "Core dumped. Better luck on tomorrow's run.",
     color: "#F85149",
   };
 }
@@ -206,9 +206,9 @@ export function formatShareText(params: {
   const trackSuffix =
     params.track === "all" ? "" : ` [${TRACK_LABELS[params.track]}]`;
   const lines = [
-    `StackTrace #${dayNum}${trackSuffix} | ${params.totalScore}/700`,
+    `CacheMiss #${dayNum}${trackSuffix} | ${params.totalScore}/700`,
     grid,
-    params.url || "https://stacktrace.dev",
+    params.url || "https://cachemiss.dev",
   ];
   return lines.join("\n");
 }

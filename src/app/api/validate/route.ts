@@ -109,7 +109,7 @@ export async function POST(request: Request) {
     try {
       const ai = new GoogleGenAI({ apiKey: geminiApiKey });
       const judgePrompt = [
-        "You are a strict software engineering trivia judge for the game StackTrace.",
+        "You are a strict software engineering trivia judge for the game CacheMiss.",
         `Prompt: "${prompt.question}"`,
         prompt.hint ? `Constraint/Hint: "${prompt.hint}"` : "",
         `Player's answer: "${rawInput}"`,
@@ -148,7 +148,7 @@ export async function POST(request: Request) {
         const canonicalName = parsed.canonical_name?.trim() || rawInput;
         const explanation =
           parsed.explanation?.trim() ||
-          "Verified as a rare valid engineering answer by StackTrace AI Judge.";
+          "Verified as a rare valid engineering answer by CacheMiss AI Judge.";
 
         await savePendingAnswerToSupabase({
           promptId,
