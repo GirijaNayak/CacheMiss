@@ -204,11 +204,18 @@ export function GameBoard({
           <span
             className="rounded-md px-2 py-1 font-mono text-[11px] font-medium uppercase"
             style={{
-              color: prompt.track === "web" ? "#58A6FF" : "#A371F7",
+              color:
+                prompt.track === "web"
+                  ? "#58A6FF"
+                  : prompt.track === "systems"
+                  ? "#A371F7"
+                  : "#3FB950",
               backgroundColor:
                 prompt.track === "web"
                   ? "rgba(88, 166, 255, 0.1)"
-                  : "rgba(163, 113, 247, 0.1)",
+                  : prompt.track === "systems"
+                  ? "rgba(163, 113, 247, 0.1)"
+                  : "rgba(63, 185, 80, 0.1)",
             }}
           >
             {prompt.track}

@@ -87,7 +87,7 @@ export function SummaryScreen({
     }
   };
 
-  const otherTracks = (["all", "web", "systems"] as TrackKey[]).filter(
+  const otherTracks = (["all", "web", "systems", "general"] as TrackKey[]).filter(
     (t) => t !== session.track
   );
 
