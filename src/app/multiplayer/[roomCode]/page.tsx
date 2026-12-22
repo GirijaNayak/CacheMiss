@@ -480,7 +480,7 @@ export default function MultiplayerRoomPage({
 
   return (
     <div className="relative min-h-screen overflow-x-hidden text-[#E6EDF3]">
-      <StackWorldCanvas cameraDepthMeters={560} mode="dimmed" />
+      <StackWorldCanvas cameraBytes={2048} mode="dimmed" />
 
       <div className="relative z-10 flex min-h-screen flex-col">
         <Header onOpenHowToPlay={() => setHowToOpen(true)} />

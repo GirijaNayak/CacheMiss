@@ -77,7 +77,7 @@ export default function MultiplayerLobbyPage() {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden text-[#E6EDF3]">
-      <StackWorldCanvas cameraDepthMeters={280} mode="dimmed" />
+      <StackWorldCanvas cameraBytes={1024} mode="dimmed" />
 
       <div className="relative z-10 flex min-h-screen flex-col">
         <Header onOpenHowToPlay={() => setHowToOpen(true)} />
