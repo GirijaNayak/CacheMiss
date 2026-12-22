@@ -1,19 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Calendar,
-  Flame,
-  Play,
-  ShieldCheck,
-  Terminal,
-  Zap,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Calendar, Flame, Play, ShieldCheck, Zap } from "lucide-react";
+import { GameBoard } from "@/components/GameBoard";
 import { Header } from "@/components/Header";
 import { HowToPlayModal } from "@/components/HowToPlayModal";
-import { GameBoard } from "@/components/GameBoard";
 import { RoundReveal } from "@/components/RoundReveal";
-import { StackMeter } from "@/components/StackMeter";
+import { StackWorldCanvas, type WorldMode } from "@/components/StackWorldCanvas";
 import { SummaryScreen } from "@/components/SummaryScreen";
 import {
   DAILY_QUESTION_COUNT,
@@ -29,18 +22,10 @@ import {
 } from "@/lib/daily";
 import {
   getDayNumber,
-  getTierMeta,
   TRACK_LABELS,
   type TierKey,
   type TrackKey,
 } from "@/lib/scoring";
-
-const TRACK_DESCRIPTIONS: Record<TrackKey, string> = {
-  all: "Web & Systems mix — pure software engineering.",
-  web: "Frontend, HTTP, CSS, JS/TS tooling, Git & web security.",
-  systems: "Algorithms, Linux CLI, databases, concurrency & cloud infra.",
-  general: "Beginner-friendly CS & everyday tech.",
-};
 
 function createFreshSession(
   utcDate: string,
@@ -56,6 +41,13 @@ function createFreshSession(
   };
 }
 
+const TRACK_DESCRIPTIONS: Record<TrackKey, string> = {
+  all: "Web & Systems mix — pure software engineering.",
+  web: "Frontend, HTTP, CSS, JS/TS tooling, Git & web security.",
+  systems: "Algorithms, Linux CLI, databases, concurrency & cloud infra.",
+  general: "Beginner-friendly CS & everyday tech.",
+};
+
 export default function HomePage() {
   const [mounted, setMounted] = useState(false);
   const [utcDate, setUtcDate] = useState(() => getUtcDateString());
@@ -69,12 +61,25 @@ export default function HomePage() {
     lastCompletedUtcDate: null,
     gamesPlayed: 0,
   });
-  const [pendingReveal, setPendingReveal] = useState<RoundRecord | null>(null);
-  const [diveTier, setDiveTier] = useState<TierKey | null>(null);
-  const [isDiving, setIsDiving] = useState(false);
-  const [howToOpen, setHowToOpen] = useState(false);
 
-  // Hydrate from localStorage on mount
+  const [pendingReveal, setPendingReveal] = useState<RoundRecord | null>(null);
+  const [howToOpen, setHowToOpen] = useState(false);
+  const [timeRemainingSec, setTimeRemainingSec] = useState<number | null>(null);
+
+  // Living StackWorldCanvas state
+  const [cameraDepthMeters, setCameraDepthMeters] = useState(0);
+  const [diveVelocity, setDiveVelocity] = useState(0);
+  const [diveActiveTier, setDiveActiveTier] = useState<TierKey | null>(null);
+  const [isDiving, setIsDiving] = useState(false);
+  const [trapActive, setTrapActive] = useState(false);
+  const [typingPulseKey, setTypingPulseKey] = useState(0);
+  const [errorPulseKey, setErrorPulseKey] = useState(0);
+  const [lockBurstKey, setLockBurstKey] = useState(0);
+
+  const returnRafRef = useRef<number | null>(null);
+  const cameraDepthRef = useRef(0);
+  cameraDepthRef.current = cameraDepthMeters;
+
   useEffect(() => {
     const todayUtc = getUtcDateString();
     setUtcDate(todayUtc);
@@ -82,7 +87,50 @@ export default function HomePage() {
     setSession(saved ?? createFreshSession(todayUtc, "all"));
     setStreak(loadStreak());
     setMounted(true);
+
+    return () => {
+      if (returnRafRef.current !== null) {
+        window.cancelAnimationFrame(returnRafRef.current);
+      }
+    };
   }, []);
+
+  const cancelReturnAnimation = useCallback(() => {
+    if (returnRafRef.current !== null) {
+      window.cancelAnimationFrame(returnRafRef.current);
+      returnRafRef.current = null;
+    }
+  }, []);
+
+  const animateCameraBackToSurface = useCallback(() => {
+    cancelReturnAnimation();
+    const startDepth = cameraDepthRef.current;
+    if (startDepth <= 1) {
+      setCameraDepthMeters(0);
+      setDiveVelocity(0);
+      setDiveActiveTier(null);
+      return;
+    }
+
+    const duration = 360;
+    const startTime = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const nextDepth = startDepth * (1 - eased);
+      setCameraDepthMeters(nextDepth);
+      setDiveVelocity(-startDepth / (duration / 1000));
+      if (p < 1) {
+        returnRafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        returnRafRef.current = null;
+        setCameraDepthMeters(0);
+        setDiveVelocity(0);
+        setDiveActiveTier(null);
+      }
+    };
+    returnRafRef.current = window.requestAnimationFrame(tick);
+  }, [cancelReturnAnimation]);
 
   const dailyPrompts = useMemo(
     () => getDailyPrompts(utcDate, track),
@@ -91,17 +139,24 @@ export default function HomePage() {
 
   const handleTrackChange = useCallback(
     (nextTrack: TrackKey) => {
+      cancelReturnAnimation();
       setTrack(nextTrack);
       setPendingReveal(null);
-      setDiveTier(null);
+      setCameraDepthMeters(0);
+      setDiveVelocity(0);
+      setDiveActiveTier(null);
       setIsDiving(false);
+      setTrapActive(false);
+      setTimeRemainingSec(null);
       const saved = loadDailySession(utcDate, nextTrack);
       setSession(saved ?? createFreshSession(utcDate, nextTrack));
     },
-    [utcDate]
+    [cancelReturnAnimation, utcDate]
   );
 
-  const handleBeginTrace = () => {
+  const handleBeginDive = () => {
+    cancelReturnAnimation();
+    setCameraDepthMeters(0);
     setSession((prev) => {
       const next: DailySessionState = {
         ...prev,
@@ -112,41 +167,62 @@ export default function HomePage() {
     });
   };
 
-  const handleRoundComplete = useCallback((record: RoundRecord) => {
-    setSession((prev) => {
-      if (
-        prev.rounds.some((r) => r.promptId === record.promptId) ||
-        prev.rounds.length >= DAILY_QUESTION_COUNT
-      ) {
-        return prev;
-      }
-      const nextRounds = [...prev.rounds, record].slice(0, DAILY_QUESTION_COUNT);
-      const nextScore = nextRounds.reduce((sum, r) => sum + r.points, 0);
-      const next: DailySessionState = {
-        ...prev,
-        rounds: nextRounds,
-        totalScore: nextScore,
-      };
-      saveDailySession(next);
-      return next;
-    });
-    setPendingReveal(record);
-    setDiveTier(record.tier === "miss" ? "miss" : null);
-    setIsDiving(record.tier !== "miss");
-  }, []);
+  const handleRoundComplete = useCallback(
+    (record: RoundRecord) => {
+      cancelReturnAnimation();
+      setSession((prev) => {
+        if (
+          prev.rounds.some((r) => r.promptId === record.promptId) ||
+          prev.rounds.length >= DAILY_QUESTION_COUNT
+        ) {
+          return prev;
+        }
+        const nextRounds = [...prev.rounds, record].slice(
+          0,
+          DAILY_QUESTION_COUNT
+        );
+        const nextScore = nextRounds.reduce((sum, r) => sum + r.points, 0);
+        const next: DailySessionState = {
+          ...prev,
+          rounds: nextRounds,
+          totalScore: nextScore,
+        };
+        saveDailySession(next);
+        return next;
+      });
+      setPendingReveal(record);
+    },
+    [cancelReturnAnimation]
+  );
 
-  const handleDiveUpdate = useCallback(
-    (tier: TierKey | null, descending: boolean) => {
-      setDiveTier(tier);
-      setIsDiving(descending);
+  const handleCameraUpdate = useCallback(
+    (cam: {
+      depthMeters: number;
+      velocity: number;
+      activeTier: TierKey | null;
+      isDiving: boolean;
+      trapActive: boolean;
+      lockBurst: boolean;
+    }) => {
+      setCameraDepthMeters(cam.depthMeters);
+      setDiveVelocity(cam.velocity);
+      setDiveActiveTier(cam.activeTier);
+      setIsDiving(cam.isDiving);
+      setTrapActive(cam.trapActive);
+      if (cam.lockBurst) {
+        setLockBurstKey((k) => k + 1);
+      }
     },
     []
   );
 
   const handleAdvanceFromReveal = useCallback(() => {
     setPendingReveal(null);
-    setDiveTier(null);
     setIsDiving(false);
+    setTrapActive(false);
+    setTimeRemainingSec(null);
+    animateCameraBackToSurface();
+
     setSession((prev) => {
       const nextIndex = Math.min(prev.rounds.length, DAILY_QUESTION_COUNT);
       if (nextIndex >= DAILY_QUESTION_COUNT) {
@@ -170,121 +246,109 @@ export default function HomePage() {
       saveDailySession(next);
       return next;
     });
-  }, []);
+  }, [animateCameraBackToSurface]);
 
   const handleResetTrack = useCallback(() => {
+    cancelReturnAnimation();
     const fresh = createFreshSession(utcDate, track);
     saveDailySession(fresh);
     setPendingReveal(null);
-    setDiveTier(null);
+    setCameraDepthMeters(0);
+    setDiveVelocity(0);
+    setDiveActiveTier(null);
     setIsDiving(false);
+    setTrapActive(false);
+    setTimeRemainingSec(null);
     setSession(fresh);
-  }, [track, utcDate]);
+  }, [cancelReturnAnimation, track, utcDate]);
 
   const currentPrompt = dailyPrompts[session.currentRoundIndex];
   const dayNumber = getDayNumber(utcDate);
-  const activeTier = pendingReveal ? diveTier ?? pendingReveal.tier : null;
-  const landedTier = pendingReveal && !isDiving ? pendingReveal.tier : null;
-  const completedTiers = session.rounds.map((r) => r.tier);
-  const visibleRoundTiers =
-    pendingReveal && isDiving ? completedTiers.slice(0, -1) : completedTiers;
-  const activeGlowColor = activeTier ? getTierMeta(activeTier).color : null;
+
+  const worldMode: WorldMode = !mounted
+    ? "idle"
+    : session.status === "completed"
+    ? "dimmed"
+    : pendingReveal
+    ? isDiving
+      ? "diving"
+      : "locked"
+    : session.status === "playing"
+    ? "prompt"
+    : "idle";
+
+  const isGameActive = session.status === "playing" && !pendingReveal;
 
   return (
-    <div
-      className={`relative min-h-screen bg-[#0D1117] bg-terminal-grid text-[#E6EDF3] ${
-        isDiving ? "bg-terminal-grid-diving" : ""
-      }`}
-    >
-      {/* Subtle tier-tinted radial glow during Stack Dive */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 transition-opacity duration-500"
-        style={{
-          opacity: activeGlowColor ? 1 : 0,
-          background: activeGlowColor
-            ? `radial-gradient(ellipse at 50% 20%, ${activeGlowColor}1A 0%, transparent 65%)`
-            : "none",
-        }}
-      />
-      <Header
-        selectedTrack={track}
-        onSelectTrack={handleTrackChange}
-        onOpenHowToPlay={() => setHowToOpen(true)}
-        disableTrackSwitch={session.status === "playing" && !pendingReveal}
+    <div className="relative min-h-screen w-full overflow-x-hidden text-[#E6EDF3]">
+      {/* Full-bleed 60fps Pixel-Art World Canvas */}
+      <StackWorldCanvas
+        cameraDepthMeters={cameraDepthMeters}
+        diveVelocity={diveVelocity}
+        mode={worldMode}
+        activeTier={diveActiveTier}
+        typingPulseKey={typingPulseKey}
+        errorPulseKey={errorPulseKey}
+        lockBurstKey={lockBurstKey}
+        trapActive={trapActive}
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-        {!mounted ? (
-          <div className="rounded-xl border border-[#30363D] bg-[#161B22] p-8 font-mono text-sm text-[#8B949E]">
-            Initializing stack frame...
-          </div>
-        ) : session.status === "idle" ? (
-          /* Landing Screen (Zero-Signup Entry) */
-          <div className="mx-auto max-w-2xl">
-            <div className="rounded-2xl border border-[#30363D] bg-[#161B22] p-6 shadow-2xl sm:p-8">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#30363D] bg-[#0D1117] px-3 py-1 font-mono text-xs text-[#8B949E]">
-                  <Calendar className="h-3.5 w-3.5 text-[#58A6FF]" />
+      {/* Foreground HUD & Play Layer */}
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <Header
+          selectedTrack={track}
+          onSelectTrack={handleTrackChange}
+          onOpenHowToPlay={() => setHowToOpen(true)}
+          disableTrackSwitch={session.status === "playing" && !pendingReveal}
+          rounds={session.rounds}
+          currentRoundIndex={session.currentRoundIndex}
+          totalRounds={DAILY_QUESTION_COUNT}
+          totalScore={session.totalScore}
+          timeRemainingSec={timeRemainingSec}
+          isGameActive={isGameActive}
+        />
+
+        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-5 sm:px-6">
+          {!mounted ? (
+            <div className="m-auto pixel-panel bg-[#0a101d]/90 px-6 py-4 font-pixel text-xs text-[#38BDF8]">
+              BOOTING CACHEMISS KERNEL...
+            </div>
+          ) : session.status === "idle" ? (
+            /* Floating Arcade Hero directly over the live 0m Pixel Horizon */
+            <div className="mx-auto my-auto flex w-full max-w-2xl flex-col items-center text-center">
+              <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
+                <span className="pixel-panel inline-flex items-center gap-1.5 bg-[#0a101d]/90 px-3 py-1 font-pixel text-[10px] text-[#38BDF8]">
+                  <Calendar className="h-3 w-3" />
                   <span>
-                    Daily Run #{dayNumber} • {utcDate} UTC
+                    DAILY RUN #{dayNumber} • {utcDate} UTC
                   </span>
                 </span>
                 {streak.currentStreak > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F0883E]/40 bg-[#F0883E]/10 px-3 py-1 font-mono text-xs font-semibold text-[#F0883E]">
-                    <Flame className="h-3.5 w-3.5" />
-                    <span>{streak.currentStreak} day streak</span>
+                  <span className="pixel-panel inline-flex items-center gap-1 bg-[#1f1205]/90 px-3 py-1 font-pixel text-[10px] text-[#F97316]">
+                    <Flame className="h-3 w-3" />
+                    <span>{streak.currentStreak} DAY STREAK</span>
                   </span>
                 )}
               </div>
 
-              <h1 className="mt-6 text-3xl font-extrabold tracking-tight text-[#E6EDF3] sm:text-4xl">
+              <h1 className="font-pixel text-4xl font-bold tracking-tight drop-shadow-[4px_4px_0_#000] sm:text-6xl">
                 Cache<span className="root-cause-text-gradient">Miss</span>
               </h1>
-              <p className="mt-2 font-mono text-sm font-semibold text-[#E6EDF3]">
-                Common answers are hot in cache. Dig for the rare ones.
-              </p>
-              <p className="mt-3 text-base leading-relaxed text-[#8B949E]">
-                {track === "general" ? (
-                  <>
-                    7 beginner-friendly CS &amp; everyday tech prompts. 25
-                    seconds each. Everyone knows{" "}
-                    <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
-                      Chrome
-                    </code>{" "}
-                    or{" "}
-                    <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
-                      .pdf
-                    </code>
-                    — trigger a cache miss by pulling the rarest valid answer
-                    before the clock runs dry.
-                  </>
-                ) : (
-                  <>
-                    7 engineering prompts. 25 seconds each. Everyone knows{" "}
-                    <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
-                      Bubble Sort
-                    </code>{" "}
-                    or{" "}
-                    <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
-                      404
-                    </code>
-                    — you score big by triggering a cache miss and pulling the
-                    rarest valid answer before the clock runs dry.
-                  </>
-                )}
+              <p className="font-display mt-3 max-w-xl text-base font-bold text-[#E6EDF3] drop-shadow-[2px_2px_0_#000] sm:text-lg">
+                Common answers stay on the surface. Rarer answers dive deeper.
               </p>
 
-              {/* Landing Track Selector */}
-              <div className="mt-5 rounded-xl border border-[#30363D] bg-[#0D1117] p-3.5">
+              {/* Compact Translucent Track Selector */}
+              <div className="pixel-panel-lg mt-5 w-full bg-[#0a101d]/86 p-4 backdrop-blur-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-                    Select Track
+                  <span className="font-pixel text-[10px] uppercase tracking-wider text-[#94A3B8]">
+                    SELECT TRACK
                   </span>
-                  <span className="font-mono text-[11px] text-[#8B949E]">
+                  <span className="font-mono text-xs text-[#94A3B8]">
                     {TRACK_DESCRIPTIONS[track]}
                   </span>
                 </div>
+
                 <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {(["all", "web", "systems", "general"] as TrackKey[]).map(
                     (t) => {
@@ -294,16 +358,16 @@ export default function HomePage() {
                           key={t}
                           type="button"
                           onClick={() => handleTrackChange(t)}
-                          className={`cursor-pointer rounded-lg border px-3 py-2 text-left font-mono text-xs transition-all ${
+                          className={`pixel-btn cursor-pointer px-2.5 py-2 text-left font-pixel text-[11px] font-bold transition-colors ${
                             active
                               ? t === "general"
-                                ? "border-[#3FB950]/60 bg-[#3FB950]/12 text-[#3FB950]"
-                                : "border-[#58A6FF]/60 bg-[#58A6FF]/12 text-[#E6EDF3]"
-                              : "border-[#30363D] bg-[#161B22] text-[#8B949E] hover:border-[#8B949E]/60 hover:text-[#E6EDF3]"
+                                ? "bg-[#22C55E] text-[#070b14]"
+                                : "bg-[#38BDF8] text-[#070b14]"
+                              : "bg-[#11192c] text-[#94A3B8] hover:text-[#E6EDF3]"
                           }`}
                         >
-                          <div className="font-bold">{TRACK_LABELS[t]}</div>
-                          <div className="mt-0.5 text-[10px] opacity-80">
+                          <div>{TRACK_LABELS[t]}</div>
+                          <div className="mt-0.5 font-mono text-[10px] opacity-80">
                             {t === "general" ? "Beginner CS" : "SWE Track"}
                           </div>
                         </button>
@@ -311,155 +375,66 @@ export default function HomePage() {
                     }
                   )}
                 </div>
-              </div>
 
-              {/* Quick Terminal Spec Strip */}
-              <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#58A6FF]">
-                    <Terminal className="h-3.5 w-3.5" />
-                    <span>Track</span>
-                  </div>
-                  <p className="mt-1 font-mono text-xs text-[#E6EDF3]">
-                    {TRACK_LABELS[track]}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#3FB950]">
-                    <Zap className="h-3.5 w-3.5" />
-                    <span>Max Score</span>
-                  </div>
-                  <p className="mt-1 font-mono text-xs text-[#E6EDF3]">
-                    700 pts (7 × Root Cause)
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#F0883E]">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>Typo-Tolerant</span>
-                  </div>
-                  <p className="mt-1 font-mono text-xs text-[#E6EDF3]">
-                    Exact + Fuzzy + AI Judge
-                  </p>
-                </div>
-              </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#1e293b] pt-4">
+                  <button
+                    type="button"
+                    onClick={handleBeginDive}
+                    className="pixel-btn inline-flex cursor-pointer items-center gap-2 bg-[#FF4D6D] px-6 py-3 font-pixel text-sm font-bold text-white"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    <span>
+                      {session.rounds.length > 0
+                        ? `RESUME DIVE (${session.rounds.length}/7)`
+                        : "BEGIN DIVE"}
+                    </span>
+                  </button>
 
-              <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
-                <button
-                  type="button"
-                  onClick={handleBeginTrace}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#E6EDF3] px-6 py-3 font-mono text-sm font-bold text-[#0D1117] shadow-lg transition-transform hover:scale-[1.01] active:scale-[0.99]"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>
-                    {session.rounds.length > 0
-                      ? `Resume Daily Run (${session.rounds.length}/7)`
-                      : "Start Daily Run"}
-                  </span>
-                </button>
-
-                <span className="font-mono text-xs text-[#8B949E]">
-                  No account required • Saved locally
-                </span>
+                  <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-[#94A3B8]">
+                    <span className="inline-flex items-center gap-1">
+                      <Zap className="h-3.5 w-3.5 text-[#FACC15]" />
+                      700 MAX PTS
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#22C55E]" />
+                      TYPO-TOLERANT
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        ) : session.status === "completed" ? (
-          <SummaryScreen
-            session={session}
-            streak={streak}
-            onSwitchTrack={handleTrackChange}
-            onReplayPractice={handleResetTrack}
-          />
-        ) : (
-          /* Active Gameplay Grid */
-          <div className="grid gap-6 lg:grid-cols-[1fr_290px]">
-            <div className="space-y-4">
-              {pendingReveal ? (
-                <RoundReveal
-                  round={pendingReveal}
-                  roundIndex={session.currentRoundIndex}
-                  totalRounds={DAILY_QUESTION_COUNT}
-                  onAdvance={handleAdvanceFromReveal}
-                  onDiveUpdate={handleDiveUpdate}
-                />
-              ) : currentPrompt ? (
-                <GameBoard
-                  prompt={currentPrompt}
-                  roundIndex={session.currentRoundIndex}
-                  totalRounds={DAILY_QUESTION_COUNT}
-                  totalScore={session.totalScore}
-                  onRoundComplete={handleRoundComplete}
-                />
-              ) : null}
-
-              {/* Mini Trace Breadcrumb */}
-              {session.rounds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#30363D] bg-[#161B22] px-4 py-3">
-                  <span className="font-mono text-xs text-[#8B949E]">
-                    FRAMES:
-                  </span>
-                  {session.rounds.map((r, i) => {
-                    const meta = getTierMeta(r.tier);
-                    return (
-                      <span
-                        key={`${r.promptId}-${i}`}
-                        title={`${r.topic}: ${r.canonical ?? "Miss"} (+${r.points})`}
-                        className="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px]"
-                        style={{
-                          color: meta.color,
-                          backgroundColor: meta.bgTint,
-                          borderColor: meta.borderTint,
-                        }}
-                      >
-                        <span>#{i + 1}</span>
-                        <span>+{r.points}</span>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-4">
-              <StackMeter
-                activeTier={activeTier}
-                activeDescentTier={diveTier}
-                isDescending={isDiving}
-                landedTier={landedTier}
-                roundTiers={visibleRoundTiers}
+          ) : session.status === "completed" ? (
+            <div className="mx-auto w-full max-w-3xl py-2">
+              <SummaryScreen
+                session={session}
+                streak={streak}
+                onSwitchTrack={handleTrackChange}
+                onReplayPractice={handleResetTrack}
               />
-
-              <div className="rounded-xl border border-[#30363D] bg-[#161B22] p-4 font-mono text-xs text-[#8B949E]">
-                <div className="flex items-center justify-between">
-                  <span>DAY #{dayNumber}</span>
-                  <span>{TRACK_LABELS[track]}</span>
-                </div>
-                <p className="mt-2 leading-relaxed">
-                  {track === "general" ? (
-                    <>
-                      Tip: Cliché &quot;clever&quot; pulls like{" "}
-                      <span className="text-[#D29922]">Vim</span> or{" "}
-                      <span className="text-[#D29922]">TempleOS</span> are
-                      trapped in{" "}
-                      <span className="text-[#D29922]">HN Bait (15 pts)</span>.
-                      Dig deeper!
-                    </>
-                  ) : (
-                    <>
-                      Tip: Classic memes like{" "}
-                      <span className="text-[#D29922]">Bogosort</span> or{" "}
-                      <span className="text-[#D29922]">418</span> are trapped in{" "}
-                      <span className="text-[#D29922]">HN Bait (15 pts)</span>.
-                      Dig deeper!
-                    </>
-                  )}
-                </p>
-              </div>
             </div>
-          </div>
-        )}
-      </main>
+          ) : pendingReveal ? (
+            <RoundReveal
+              round={pendingReveal}
+              roundIndex={session.currentRoundIndex}
+              totalRounds={DAILY_QUESTION_COUNT}
+              onAdvance={handleAdvanceFromReveal}
+              onCameraUpdate={handleCameraUpdate}
+            />
+          ) : currentPrompt ? (
+            <div className="mt-4 sm:mt-8">
+              <GameBoard
+                prompt={currentPrompt}
+                roundIndex={session.currentRoundIndex}
+                totalRounds={DAILY_QUESTION_COUNT}
+                onRoundComplete={handleRoundComplete}
+                onTimeUpdate={setTimeRemainingSec}
+                onTypingPulse={() => setTypingPulseKey((k) => k + 1)}
+                onErrorPulse={() => setErrorPulseKey((k) => k + 1)}
+              />
+            </div>
+          ) : null}
+        </main>
+      </div>
 
       <HowToPlayModal isOpen={howToOpen} onClose={() => setHowToOpen(false)} />
     </div>

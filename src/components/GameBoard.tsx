@@ -1,32 +1,42 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, CornerDownLeft, Loader2, SkipForward, Timer } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import type { TriviaPrompt } from "@/data/prompts";
 import { QUESTION_TIME_SECONDS, type RoundRecord } from "@/lib/daily";
+import { playErrorBuzz, playKeyTick } from "@/lib/sound";
 import { normalizeAnswer, type ValidationResult } from "@/lib/validator";
 
 interface GameBoardProps {
   prompt: TriviaPrompt;
   roundIndex: number;
   totalRounds: number;
-  totalScore: number;
   onRoundComplete: (record: RoundRecord) => void;
+  onTimeUpdate?: (secondsLeft: number) => void;
+  onTypingPulse?: () => void;
+  onErrorPulse?: () => void;
 }
+
+const TRACK_BADGE_COLORS: Record<TriviaPrompt["track"], { text: string; bg: string }> = {
+  web: { text: "#38BDF8", bg: "rgba(56, 189, 248, 0.14)" },
+  systems: { text: "#A855F7", bg: "rgba(168, 85, 247, 0.14)" },
+  general: { text: "#22C55E", bg: "rgba(34, 197, 94, 0.14)" },
+};
 
 export function GameBoard({
   prompt,
   roundIndex,
   totalRounds,
-  totalScore,
   onRoundComplete,
+  onTimeUpdate,
+  onTypingPulse,
+  onErrorPulse,
 }: GameBoardProps) {
   const [input, setInput] = useState("");
   const [timeLeftMs, setTimeLeftMs] = useState(QUESTION_TIME_SECONDS * 1000);
   const [isValidating, setIsValidating] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
-  const [attemptsCount, setAttemptsCount] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const hasCompletedRef = useRef(false);
@@ -46,18 +56,22 @@ export function GameBoard({
     setTimeLeftMs(QUESTION_TIME_SECONDS * 1000);
     setIsValidating(false);
     setFeedback(null);
-    setAttemptsCount(0);
     lastTickRef.current = Date.now();
-    // Auto-focus input immediately after transition settles
+
     const focusId = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 30);
+
     return () => {
       window.clearTimeout(focusId);
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
     };
   }, [prompt.id, roundIndex]);
+
+  useEffect(() => {
+    onTimeUpdate?.(timeLeftMs / 1000);
+  }, [onTimeUpdate, timeLeftMs]);
 
   const finishAsMiss = useCallback(
     (reason: "skipped" | "timeout") => {
@@ -107,7 +121,7 @@ export function GameBoard({
     }, 50);
 
     return () => window.clearInterval(interval);
-  }, [finishAsMiss, isValidating, roundIndex]);
+  }, [finishAsMiss, isValidating, onTimeUpdate, roundIndex]);
 
   // Global Escape key listener to skip round
   useEffect(() => {
@@ -121,6 +135,16 @@ export function GameBoard({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [finishAsMiss, isValidating]);
 
+  const triggerInvalidFeedback = useCallback(
+    (message: string) => {
+      setShakeKey((k) => k + 1);
+      setFeedback(message);
+      playErrorBuzz();
+      onErrorPulse?.();
+    },
+    [onErrorPulse]
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (hasCompletedRef.current || isValidating) return;
@@ -130,16 +154,16 @@ export function GameBoard({
       if (Date.now() - mountedAtRef.current < 180) {
         return;
       }
-      setShakeKey((k) => k + 1);
-      setFeedback("Type an answer or press Esc to skip.");
+      triggerInvalidFeedback("Type an answer or press Esc to pass.");
       inputRef.current?.focus();
       return;
     }
 
     const normalizedGuess = normalizeAnswer(trimmed);
     if (normalizedGuess && attemptedGuessesRef.current.has(normalizedGuess)) {
-      setShakeKey((k) => k + 1);
-      setFeedback(`You already tried "${trimmed}" — try a different answer.`);
+      triggerInvalidFeedback(
+        `You already tried "${trimmed}" — try a different answer.`
+      );
       setInput("");
       window.setTimeout(() => {
         inputRef.current?.focus();
@@ -149,7 +173,6 @@ export function GameBoard({
 
     setIsValidating(true);
     setFeedback(null);
-    setAttemptsCount((c) => c + 1);
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -187,8 +210,7 @@ export function GameBoard({
         if (normalizedGuess) {
           attemptedGuessesRef.current.add(normalizedGuess);
         }
-        setShakeKey((k) => k + 1);
-        setFeedback(
+        triggerInvalidFeedback(
           data.rejectionReason ||
             `"${trimmed}" isn't recognized for this prompt — try a different term.`
         );
@@ -204,8 +226,9 @@ export function GameBoard({
       ) {
         return;
       }
-      setShakeKey((k) => k + 1);
-      setFeedback("Could not verify that guess right now — try submitting again.");
+      triggerInvalidFeedback(
+        "Could not verify that guess right now — try submitting again."
+      );
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
@@ -214,96 +237,91 @@ export function GameBoard({
     }
   };
 
-  const secondsFloat = timeLeftMs / 1000;
+  const trackStyle = TRACK_BADGE_COLORS[prompt.track];
+  const trackLabel =
+    prompt.track === "general" ? "GENERAL CS" : prompt.track.toUpperCase();
   const percent = (timeLeftMs / (QUESTION_TIME_SECONDS * 1000)) * 100;
+  const secondsFloat = timeLeftMs / 1000;
   const barColor =
     secondsFloat < 5
-      ? "#F85149"
+      ? "#EF4444"
       : secondsFloat < 10
-      ? "#D29922"
-      : "#3FB950";
+      ? "#F59E0B"
+      : "#22C55E";
 
   return (
-    <div className="rounded-xl border border-[#30363D] bg-[#161B22] p-5 shadow-xl sm:p-6">
-      {/* Top Meta Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="rounded-md border border-[#30363D] bg-[#0D1117] px-2.5 py-1 font-mono text-xs font-semibold text-[#E6EDF3]">
-            Frame {roundIndex + 1}/{totalRounds}
+    <div className="mx-auto flex w-full max-w-2xl flex-col items-center">
+      {/* Translucent Pixel-Bordered Prompt Card */}
+      <div className="pixel-panel-lg w-full bg-[#0a101d]/88 p-5 backdrop-blur-sm sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="font-pixel text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
+              FRAME {roundIndex + 1} OF {totalRounds}
+            </span>
+            <span className="font-pixel text-[11px] text-[#475569]">•</span>
+            <span
+              className="rounded-[2px] border px-2 py-0.5 font-pixel text-[10px] font-bold"
+              style={{
+                color: trackStyle.text,
+                backgroundColor: trackStyle.bg,
+                borderColor: `${trackStyle.text}66`,
+              }}
+            >
+              {trackLabel}
+            </span>
+          </div>
+
+          <span className="font-pixel text-[10px] text-[#38BDF8]">
+            ▼ rarer answers dive deeper ▼
           </span>
-          <span
-            className="rounded-md px-2 py-1 font-mono text-[11px] font-medium uppercase"
+        </div>
+
+        {/* Countdown Thin Pixel Bar */}
+        <div className="mt-3 h-1.5 w-full overflow-hidden bg-[#060a12]">
+          <div
+            className="h-full transition-[background-color] duration-200"
             style={{
-              color:
-                prompt.track === "web"
-                  ? "#58A6FF"
-                  : prompt.track === "systems"
-                  ? "#A371F7"
-                  : "#3FB950",
-              backgroundColor:
-                prompt.track === "web"
-                  ? "rgba(88, 166, 255, 0.1)"
-                  : prompt.track === "systems"
-                  ? "rgba(163, 113, 247, 0.1)"
-                  : "rgba(63, 185, 80, 0.1)",
+              width: `${percent}%`,
+              backgroundColor: barColor,
             }}
-          >
-            {prompt.track}
-          </span>
+          />
         </div>
 
-        <div className="flex items-center gap-4 font-mono text-xs">
-          <span className="text-[#8B949E]">
-            SCORE:{" "}
-            <strong className="text-[#E6EDF3]">{totalScore}</strong>
-          </span>
-          <span
-            className="inline-flex items-center gap-1.5 font-bold tabular-nums"
-            style={{ color: barColor }}
-          >
-            <Timer className="h-3.5 w-3.5" />
-            {secondsFloat.toFixed(1)}s
-          </span>
-        </div>
-      </div>
-
-      {/* Smooth Progress Bar */}
-      <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-[#0D1117]">
-        <div
-          className="h-full transition-[background-color] duration-200"
-          style={{
-            width: `${percent}%`,
-            backgroundColor: barColor,
-          }}
-        />
-      </div>
-
-      {/* Prompt Card */}
-      <div className="mt-6">
-        <p className="font-mono text-xs uppercase tracking-wider text-[#8B949E]">
-          {/* Topic hint label */}
-          &gt;_ prompt.eval({prompt.id})
-        </p>
-        <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#E6EDF3] sm:text-3xl">
+        <h2 className="font-display mt-4 text-center text-2xl font-bold tracking-tight text-[#E6EDF3] sm:text-3xl">
           {prompt.question}
         </h2>
+
         {prompt.hint && (
-          <p className="mt-2 font-mono text-xs text-[#8B949E]">
-            Constraint: {prompt.hint}
+          <p className="mt-2 text-center font-mono text-xs text-[#94A3B8]">
+            {prompt.hint}
           </p>
         )}
       </div>
 
-      {/* Answer Input Form */}
-      <form onSubmit={handleSubmit} className="mt-6">
+      {/* Tactile Input Row + PASS [ESC] */}
+      <form onSubmit={handleSubmit} className="mt-3.5 w-full">
+        <div className="mb-1.5 flex items-center justify-between px-0.5">
+          <span className="font-pixel text-[10px] text-[#94A3B8]">
+            UNLIMITED GUESSES
+          </span>
+          <button
+            type="button"
+            onClick={() => finishAsMiss("skipped")}
+            disabled={isValidating}
+            className="cursor-pointer rounded-[2px] border border-[#334155] bg-[#0a101d]/90 px-2 py-0.5 font-pixel text-[10px] font-bold text-[#94A3B8] transition-colors hover:border-[#EF4444]/60 hover:text-[#EF4444]"
+          >
+            PASS [ESC]
+          </button>
+        </div>
+
         <div
           key={shakeKey}
-          className={`flex items-center gap-2 rounded-lg border bg-[#0D1117] px-3.5 py-2.5 transition-colors focus-within:border-[#58A6FF] ${
-            shakeKey > 0 ? "animate-shake border-[#F85149]" : "border-[#30363D]"
+          className={`pixel-panel flex items-center gap-2 bg-[#070b14]/95 p-1.5 transition-colors focus-within:border-[#38BDF8] ${
+            shakeKey > 0 ? "animate-shake border-[#EF4444]" : ""
           }`}
         >
-          <span className="select-none font-mono text-sm font-bold text-[#F0883E]">
-            $
+          <span className="pl-2 font-pixel text-sm font-bold text-[#38BDF8]">
+            &gt;
           </span>
           <input
             ref={inputRef}
@@ -312,19 +330,23 @@ export function GameBoard({
             onChange={(e) => {
               setInput(e.target.value);
               if (feedback) setFeedback(null);
+              if (e.target.value.length > 0) {
+                playKeyTick();
+                onTypingPulse?.();
+              }
             }}
-            placeholder="Type the rarest valid answer you know..."
+            placeholder="Type the rarest valid answer..."
             disabled={isValidating}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
             aria-label="Your answer"
-            className="w-full bg-transparent font-mono text-base text-[#E6EDF3] placeholder-[#8B949E]/60 focus:outline-none disabled:opacity-60"
+            className="w-full bg-transparent px-1 py-2 font-mono text-base text-[#E6EDF3] placeholder-[#64748B] focus:outline-none disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={isValidating}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-[#E6EDF3] px-3 py-1.5 font-mono text-xs font-semibold text-[#0D1117] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="pixel-btn inline-flex shrink-0 cursor-pointer items-center gap-1.5 bg-[#FF4D6D] px-4 py-2 font-pixel text-xs font-bold uppercase tracking-wider text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isValidating ? (
               <>
@@ -332,40 +354,20 @@ export function GameBoard({
                 <span>Checking...</span>
               </>
             ) : (
-              <>
-                <span>Submit</span>
-                <CornerDownLeft className="h-3 w-3" />
-              </>
+              <span>DIVE</span>
             )}
           </button>
         </div>
 
-        {/* Inline feedback toast (does NOT end turn) */}
-        <div className="mt-3 min-h-[36px]">
-          {feedback ? (
+        {/* Inline error feedback */}
+        <div className="mt-2 min-h-[34px]">
+          {feedback && (
             <div
               role="alert"
-              className="flex items-center gap-2 rounded-lg border border-[#F85149]/35 bg-[#F85149]/10 px-3 py-1.5 font-mono text-xs text-[#FF7B72]"
+              className="pixel-panel flex items-center gap-2 border-[#EF4444]/70 bg-[#1a0a0e]/95 px-3 py-1.5 font-mono text-xs text-[#FCA5A5]"
             >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#F85149]" />
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#EF4444]" />
               <span>{feedback}</span>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between font-mono text-xs text-[#8B949E]">
-              <span>
-                {attemptsCount > 0
-                  ? `Attempts this frame: ${attemptsCount} — keep guessing!`
-                  : "Unlimited attempts until timer hits 0.0s."}
-              </span>
-              <button
-                type="button"
-                onClick={() => finishAsMiss("skipped")}
-                disabled={isValidating}
-                className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[#8B949E] transition-colors hover:bg-[#21262D] hover:text-[#E6EDF3]"
-              >
-                <SkipForward className="h-3 w-3" />
-                <span>Skip (Esc)</span>
-              </button>
             </div>
           )}
         </div>

@@ -11,58 +11,29 @@ import {
 } from "lucide-react";
 import type { RoundRecord } from "@/lib/daily";
 import { getTierMeta, ORDERED_TIERS, type TierKey } from "@/lib/scoring";
+import {
+  playDiveStart,
+  playLayerPing,
+  playLockChime,
+  playTrapBoing,
+} from "@/lib/sound";
 
 interface RoundRevealProps {
   round: RoundRecord;
   roundIndex: number;
   totalRounds: number;
   onAdvance: () => void;
-  onDiveUpdate?: (tier: TierKey | null, isDescending: boolean) => void;
+  onCameraUpdate: (state: {
+    depthMeters: number;
+    velocity: number;
+    activeTier: TierKey | null;
+    isDiving: boolean;
+    trapActive: boolean;
+    lockBurst: boolean;
+  }) => void;
 }
 
-const VIEWPORT_HEIGHT = 256;
-const PROBE_Y = 128;
-const PX_PER_M = 1.25;
-const POST_LOCK_AUTO_ADVANCE_MS = 2500;
-
-interface StratumDef {
-  depth: number;
-  label: string;
-  tierKey: TierKey | "entry";
-  color: string;
-  shortLabel: string;
-}
-
-const STRATA: StratumDef[] = [
-  {
-    depth: 0,
-    label: "ENTRY / SURFACE",
-    tierKey: "entry",
-    color: "#8B949E",
-    shortLabel: "0x00",
-  },
-  ...ORDERED_TIERS.map((t, idx) => ({
-    depth: t.points * 10,
-    label: `#${idx} ${t.displayName}`,
-    tierKey: t.key,
-    color: t.color,
-    shortLabel: t.shortLabel,
-  })),
-];
-
-const PARALLAX_MARKERS = [
-  { depth: 45, text: "0x00F4", side: "left" as const },
-  { depth: 125, text: "HTTP/2", side: "right" as const },
-  { depth: 230, text: "SYSCALL", side: "left" as const },
-  { depth: 390, text: "EBP+08", side: "right" as const },
-  { depth: 520, text: "SYS_FUTEX", side: "left" as const },
-  { depth: 680, text: "MOV EAX", side: "right" as const },
-  { depth: 790, text: "0xDEAD", side: "left" as const },
-  { depth: 920, text: "RING-0", side: "right" as const },
-  { depth: 1030, text: "RET 0x0", side: "left" as const },
-];
-
-const RULER_TICKS = Array.from({ length: 22 }, (_, i) => i * 50); // 0m .. 1050m
+const POST_LOCK_AUTO_ADVANCE_MS = 2600;
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
@@ -79,52 +50,52 @@ function easeOutBack(t: number): number {
 }
 
 function depthToTier(depthMeters: number): TierKey | null {
-  if (depthMeters < 50) return null;
+  if (depthMeters < 45) return null;
   if (depthMeters < 135) return "common";
-  if (depthMeters < 240) return "hn_bait";
-  if (depthMeters < 480) return "uncommon";
-  if (depthMeters < 740) return "rare";
-  if (depthMeters < 930) return "deep_cut";
+  if (depthMeters < 220) return "hn_bait";
+  if (depthMeters < 450) return "uncommon";
+  if (depthMeters < 720) return "rare";
+  if (depthMeters < 925) return "deep_cut";
   return "root_cause";
 }
 
-function getStratumBanner(
+function getStratumStatus(
   depthMeters: number,
   targetTier: TierKey,
-  inTrapFreezeOrYank: boolean,
+  inTrapPhase: boolean,
   settled: boolean
 ): string {
   if (targetTier === "miss") {
     return "STACK OVERFLOW / TIMEOUT";
   }
-  if (inTrapFreezeOrYank) {
-    return "! TRAP DETECTED — REJECTING CLICHÉ";
+  if (inTrapPhase) {
+    return "! HN BAIT TRAP — REJECTING CLICHÉ !";
   }
   if (settled) {
-    return `LOCKED AT ${getTierMeta(targetTier).displayName.toUpperCase()}`;
+    return `LOCKED // ${getTierMeta(targetTier).displayName.toUpperCase()}`;
   }
-  if (depthMeters < 95) return "ENTERING SURFACE...";
-  if (depthMeters < 145) return "PASSING HN BAIT...";
-  if (depthMeters < 295) return "BREAKING MIDDLEWARE...";
-  if (depthMeters < 595) return "ENTERING KERNEL...";
-  if (depthMeters < 845) return "HITTING ASSEMBLY...";
-  return "REACHING ROOT CAUSE...";
+  if (depthMeters < 120) return "BREAKING SURFACE / UI...";
+  if (depthMeters < 220) return "PASSING HN BAIT...";
+  if (depthMeters < 450) return "DIVING MIDDLEWARE...";
+  if (depthMeters < 720) return "BREACHING KERNEL...";
+  if (depthMeters < 925) return "SCANNING ASSEMBLY...";
+  return "PIERCING ROOT CAUSE...";
 }
 
 function getTargetDurationMs(tier: TierKey, reducedMotion: boolean): number {
-  if (tier === "miss") return 400;
+  if (tier === "miss") return 380;
   if (reducedMotion) {
     switch (tier) {
       case "common":
-        return 600;
+        return 550;
       case "hn_bait":
       case "uncommon":
-        return 700;
+        return 680;
       case "rare":
-        return 800;
+        return 780;
       case "deep_cut":
       case "root_cause":
-        return 900;
+        return 880;
     }
   }
   switch (tier) {
@@ -148,24 +119,23 @@ export function RoundReveal({
   roundIndex,
   totalRounds,
   onAdvance,
-  onDiveUpdate,
+  onCameraUpdate,
 }: RoundRevealProps) {
   const isMiss = round.tier === "miss";
   const finalMeta = getTierMeta(round.tier);
   const targetDepth = round.points * 10;
 
   const [depth, setDepth] = useState(0);
-  const [velocity, setVelocity] = useState(0);
-  const [trapBannerActive, setTrapBannerActive] = useState(false);
+  const [trapPhase, setTrapPhase] = useState(false);
   const [settled, setSettled] = useState(false);
   const [progress, setProgress] = useState(100);
-  const [reducedMotion, setReducedMotion] = useState(false);
 
   const settledRef = useRef(false);
   const hasAdvancedRef = useRef(false);
   const rafRef = useRef<number | null>(null);
   const lastTierRef = useRef<TierKey | null>(null);
   const lastDepthRef = useRef(0);
+  const trapBoingPlayedRef = useRef(false);
 
   const triggerAdvance = useCallback(() => {
     if (hasAdvancedRef.current) return;
@@ -181,38 +151,58 @@ export function RoundReveal({
       rafRef.current = null;
     }
     setDepth(targetDepth);
-    setVelocity(0);
-    setTrapBannerActive(round.tier === "hn_bait");
+    setTrapPhase(round.tier === "hn_bait");
     setSettled(true);
-    lastTierRef.current = round.tier;
-    onDiveUpdate?.(round.tier, false);
-  }, [onDiveUpdate, round.tier, targetDepth]);
+    playLockChime(round.tier);
+    onCameraUpdate({
+      depthMeters: targetDepth,
+      velocity: 0,
+      activeTier: round.tier,
+      isDiving: false,
+      trapActive: false,
+      lockBurst: !isMiss,
+    });
+  }, [isMiss, onCameraUpdate, round.tier, targetDepth]);
 
-  // Run continuous vertical camera dive animation
   useEffect(() => {
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setReducedMotion(prefersReduced);
 
     settledRef.current = false;
     hasAdvancedRef.current = false;
+    trapBoingPlayedRef.current = false;
     lastDepthRef.current = 0;
     lastTierRef.current = isMiss ? "miss" : null;
     setDepth(0);
-    setVelocity(0);
-    setTrapBannerActive(false);
+    setTrapPhase(false);
     setSettled(false);
 
     if (isMiss) {
-      onDiveUpdate?.("miss", false);
+      onCameraUpdate({
+        depthMeters: 0,
+        velocity: 0,
+        activeTier: "miss",
+        isDiving: false,
+        trapActive: false,
+        lockBurst: false,
+      });
       const missTimer = window.setTimeout(() => {
         snapToSettled();
-      }, 400);
+      }, 380);
       return () => window.clearTimeout(missTimer);
     }
 
-    onDiveUpdate?.(null, true);
+    playDiveStart();
+    onCameraUpdate({
+      depthMeters: 0,
+      velocity: 0,
+      activeTier: null,
+      isDiving: true,
+      trapActive: false,
+      lockBurst: false,
+    });
+
     const totalDuration = getTargetDurationMs(round.tier, prefersReduced);
     const startTime = performance.now();
     let prevTime = startTime;
@@ -228,40 +218,51 @@ export function RoundReveal({
       prevTime = now;
 
       let nextDepth = targetDepth;
-      let isTrapPhase = false;
+      let isTrapActive = false;
 
       if (round.tier === "hn_bait" && !prefersReduced) {
-        // 0..950ms: plunge 0m -> 780m
-        // 950..1130ms: freeze at 780m + flash amber trap warning
-        // 1130..1700ms: yank back UP 780m -> 150m with overshoot bounce
         if (elapsed < 950) {
-          const p = elapsed / 950;
-          nextDepth = 780 * easeInOutCubic(p);
+          nextDepth = 780 * easeInOutCubic(elapsed / 950);
         } else if (elapsed < 1130) {
           nextDepth = 780;
-          isTrapPhase = true;
+          isTrapActive = true;
+          if (!trapBoingPlayedRef.current) {
+            trapBoingPlayedRef.current = true;
+            playTrapBoing();
+          }
         } else {
           const p = Math.min(1, (elapsed - 1130) / 570);
           nextDepth = 780 + (150 - 780) * easeOutBack(p);
-          isTrapPhase = true;
+          isTrapActive = true;
         }
       } else {
         const p = Math.min(1, elapsed / totalDuration);
         nextDepth = targetDepth * easeOutCubic(p);
       }
 
-      const rawVel = (nextDepth - lastDepthRef.current) / dtSec;
+      const vel = (nextDepth - lastDepthRef.current) / dtSec;
       lastDepthRef.current = nextDepth;
 
       setDepth(nextDepth);
-      setVelocity(rawVel);
-      setTrapBannerActive(isTrapPhase);
+      setTrapPhase(isTrapActive);
 
       const crossedTier = depthToTier(nextDepth);
       if (crossedTier !== lastTierRef.current) {
         lastTierRef.current = crossedTier;
-        onDiveUpdate?.(crossedTier, true);
+        if (crossedTier && !isTrapActive) {
+          const tierIdx = ORDERED_TIERS.findIndex((t) => t.key === crossedTier);
+          if (tierIdx >= 0) playLayerPing(tierIdx);
+        }
       }
+
+      onCameraUpdate({
+        depthMeters: nextDepth,
+        velocity: vel,
+        activeTier: isTrapActive ? "hn_bait" : crossedTier,
+        isDiving: true,
+        trapActive: isTrapActive,
+        lockBurst: false,
+      });
 
       if (elapsed >= totalDuration) {
         snapToSettled();
@@ -279,9 +280,9 @@ export function RoundReveal({
         rafRef.current = null;
       }
     };
-  }, [isMiss, onDiveUpdate, round.tier, snapToSettled, targetDepth]);
+  }, [isMiss, onCameraUpdate, round.tier, snapToSettled, targetDepth]);
 
-  // Post-lock 2.5s auto-advance countdown
+  // Auto-advance countdown starts once locked
   useEffect(() => {
     if (!settled) return;
     setProgress(100);
@@ -298,7 +299,6 @@ export function RoundReveal({
         triggerAdvance();
       }
     }, 30);
-
     return () => window.clearInterval(timer);
   }, [settled, triggerAdvance]);
 
@@ -320,7 +320,7 @@ export function RoundReveal({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [snapToSettled, triggerAdvance]);
 
-  const handleCardClick = () => {
+  const handleInteract = () => {
     if (!settled) {
       snapToSettled();
       return;
@@ -332,451 +332,194 @@ export function RoundReveal({
   const displayPoints = settled
     ? round.points
     : Math.max(0, Math.round(depth / 10));
-
-  const currentTierKey: TierKey = settled
+  const activeTierKey: TierKey = settled
     ? round.tier
+    : trapPhase
+    ? "hn_bait"
     : depthToTier(displayDepth) ?? (isMiss ? "miss" : "common");
-  const activeMeta = getTierMeta(
-    trapBannerActive ? "hn_bait" : currentTierKey
-  );
-
-  const trackTranslateY = PROBE_Y - depth * PX_PER_M;
-  const parallaxTranslateY = PROBE_Y - depth * PX_PER_M * 0.72;
-  const absVel = Math.abs(velocity);
-  const trailHeight = Math.min(48, Math.max(8, absVel * 0.045));
-  const isMovingUp = velocity < -30;
-  const speedLinesOpacity =
-    !reducedMotion && absVel > 240
-      ? Math.min(0.65, (absVel - 240) / 700)
-      : 0;
-
-  const isRootCauseSettled = settled && round.tier === "root_cause";
-  const isAssemblySettled = settled && round.tier === "deep_cut";
-  const isTrapSnapSettled = settled && round.tier === "hn_bait";
-  const isMidKernelSettled =
-    settled && (round.tier === "uncommon" || round.tier === "rare");
-
-  const bannerText = getStratumBanner(
+  const activeMeta = getTierMeta(activeTierKey);
+  const statusBanner = getStratumStatus(
     displayDepth,
     round.tier,
-    trapBannerActive && !settled,
+    trapPhase && !settled,
     settled
   );
 
-  return (
-    <div
-      onClick={handleCardClick}
-      role="button"
-      tabIndex={0}
-      className={`relative cursor-pointer overflow-hidden rounded-xl border bg-[#161B22] p-5 shadow-xl transition-colors duration-150 sm:p-6 ${
-        isMiss
-          ? "animate-miss-glitch"
-          : isRootCauseSettled
-          ? "animate-root-pulse animate-impact-shake"
-          : isTrapSnapSettled
-          ? "animate-trap-snap"
-          : isMidKernelSettled
-          ? "animate-lock-ring"
-          : "animate-slide-up"
-      }`}
-      style={
-        {
-          borderColor: activeMeta.color,
-          "--lock-color": `${activeMeta.color}70`,
-        } as React.CSSProperties
-      }
-    >
-      {/* Top Header Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-xs uppercase tracking-wider text-[#8B949E]">
-          Frame {roundIndex + 1} / {totalRounds}{" "}
-          {settled ? "Locked" : "Diving"}
-        </span>
-        <div className="flex items-center gap-2">
-          {!settled && (
-            <span className="inline-flex items-center gap-1 rounded border border-[#30363D] bg-[#0D1117] px-2 py-0.5 font-mono text-[10px] text-[#8B949E]">
-              <FastForward className="h-2.5 w-2.5" />
-              Enter to snap
-            </span>
-          )}
-          {settled && round.layer === 2 && (
-            <span className="rounded border border-[#30363D] bg-[#0D1117] px-2 py-0.5 font-mono text-[10px] text-[#8B949E]">
-              FUZZY MATCH
-            </span>
-          )}
-          {settled && round.layer === 3 && (
-            <span className="inline-flex items-center gap-1 rounded border border-[#F0883E]/50 bg-[#F0883E]/15 px-2 py-0.5 font-mono text-[10px] text-[#F0883E]">
-              <Sparkles className="h-2.5 w-2.5" />
-              AI VERIFIED
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* VERTICAL DIVE SHAFT VIEWPORT */}
+  // While plunging: full-screen live depth HUD in upper third (no lower card blocking strata!)
+  if (!settled) {
+    return (
       <div
-        className="relative mt-4 overflow-hidden rounded-xl border border-[#30363D] bg-[#090D13]"
-        style={{ height: `${VIEWPORT_HEIGHT}px` }}
+        onClick={handleInteract}
+        role="button"
+        tabIndex={0}
+        className="flex min-h-[calc(100vh-96px)] w-full cursor-pointer flex-col items-center justify-between py-4"
       >
-        {/* Subtle depth gradient tint */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 transition-colors duration-200"
-          style={{
-            background: `radial-gradient(circle at 38% 50%, ${activeMeta.color}1C 0%, transparent 65%)`,
-          }}
-        />
-
-        {/* Vertical speed lines during fast descent */}
-        {!reducedMotion && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 transition-opacity duration-100"
-            style={{ opacity: speedLinesOpacity }}
-          >
-            <div className="absolute left-[22%] top-0 h-full w-px bg-gradient-to-b from-transparent via-[#E6EDF3]/25 to-transparent" />
-            <div className="absolute left-[46%] top-0 h-full w-px bg-gradient-to-b from-transparent via-[#58A6FF]/30 to-transparent" />
-            <div className="absolute left-[63%] top-0 h-full w-px bg-gradient-to-b from-transparent via-[#E6EDF3]/20 to-transparent" />
+        <div className="pixel-panel-lg flex flex-col items-center bg-[#070b14]/82 px-6 py-4 backdrop-blur-sm">
+          <div className="font-pixel text-[11px] uppercase tracking-widest text-[#94A3B8]">
+            FRAME {roundIndex + 1} / {totalRounds} • PLUNGING
           </div>
-        )}
-
-        {/* Assembly purple scanline sweep */}
-        {isAssemblySettled && !reducedMotion && (
-          <div
-            aria-hidden="true"
-            className="animate-scanline-sweep pointer-events-none absolute inset-x-0 top-0 z-20 h-20 bg-gradient-to-b from-transparent via-[#A371F7]/30 to-transparent"
-          />
-        )}
-
-        {/* Root Cause SVG spark burst */}
-        {isRootCauseSettled && !reducedMotion && (
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 120 120"
-            className="animate-spark-burst pointer-events-none absolute left-[28%] top-12 z-20 h-32 w-32 text-[#F0883E]"
-          >
-            <g stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-              <line x1="60" y1="10" x2="60" y2="28" />
-              <line x1="60" y1="92" x2="60" y2="110" />
-              <line x1="10" y1="60" x2="28" y2="60" />
-              <line x1="92" y1="60" x2="110" y2="60" />
-              <line x1="24" y1="24" x2="38" y2="38" />
-              <line x1="82" y1="82" x2="96" y2="96" />
-              <line x1="96" y1="24" x2="82" y2="38" />
-              <line x1="38" y1="82" x2="24" y2="96" />
-            </g>
-          </svg>
-        )}
-
-        {/* Parallax Memory / Stack Markers (0.72x camera speed) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 will-change-transform"
-          style={{ transform: `translate3d(0, ${parallaxTranslateY}px, 0)` }}
-        >
-          {PARALLAX_MARKERS.map((m) => (
+          <div className="mt-2 flex items-baseline gap-5">
             <span
-              key={m.text}
-              className="absolute font-mono text-[10px] tracking-widest text-[#8B949E]/25"
-              style={{
-                top: `${m.depth * PX_PER_M}px`,
-                left: m.side === "left" ? "92px" : undefined,
-                right: m.side === "right" ? "200px" : undefined,
-              }}
-            >
-              {m.text}
-            </span>
-          ))}
-        </div>
-
-        {/* Main Scrolling Strata Track (1.0x camera speed) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 will-change-transform"
-          style={{ transform: `translate3d(0, ${trackTranslateY}px, 0)` }}
-        >
-          {/* Left Depth Ruler */}
-          <div className="absolute left-0 top-[-150px] h-[1600px] w-16 border-r border-[#30363D]/80 bg-[#0D1117]/75">
-            {RULER_TICKS.map((tickDepth) => {
-              const isMajor = tickDepth % 100 === 0;
-              return (
-                <div
-                  key={tickDepth}
-                  className="absolute right-0 flex items-center gap-1.5"
-                  style={{
-                    top: `${tickDepth * PX_PER_M + 150}px`,
-                    transform: "translateY(-50%)",
-                  }}
-                >
-                  {isMajor && (
-                    <span className="font-mono text-[10px] tabular-nums text-[#8B949E]/80">
-                      {tickDepth}m
-                    </span>
-                  )}
-                  <span
-                    className="block h-px bg-[#8B949E]/60"
-                    style={{ width: isMajor ? "10px" : "5px" }}
-                  />
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Strata Bands & Layer Boundaries */}
-          {STRATA.map((stratum) => {
-            const y = stratum.depth * PX_PER_M;
-            const isLandedStratum =
-              settled &&
-              ((isMiss && stratum.tierKey === "entry") ||
-                stratum.tierKey === round.tier);
-
-            return (
-              <div
-                key={stratum.label}
-                className="absolute left-16 right-0 flex items-center"
-                style={{ top: `${y - 24}px`, height: "48px" }}
-              >
-                {/* Faint stratum band */}
-                <div
-                  className="absolute inset-0 transition-opacity duration-200"
-                  style={{
-                    background: `linear-gradient(90deg, ${stratum.color}${
-                      isLandedStratum ? "33" : "12"
-                    } 0%, transparent 85%)`,
-                  }}
-                />
-                {/* Horizontal layer boundary divider */}
-                <div
-                  className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 border-t border-dashed transition-colors duration-200"
-                  style={{
-                    borderColor: isLandedStratum
-                      ? stratum.color
-                      : `${stratum.color}40`,
-                  }}
-                />
-                {/* Stratum Label */}
-                <div className="relative z-10 ml-4 flex items-center gap-2">
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: stratum.color }}
-                  />
-                  <span
-                    className="rounded border px-2 py-0.5 font-mono text-[11px] font-bold tracking-wide"
-                    style={{
-                      color: isLandedStratum ? "#0D1117" : stratum.color,
-                      backgroundColor: isLandedStratum
-                        ? stratum.color
-                        : "#0D1117CC",
-                      borderColor: `${stratum.color}88`,
-                    }}
-                  >
-                    {stratum.label}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Centered Probe / Cursor Beacon */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-16 z-20 flex items-center"
-          style={{ top: `${PROBE_Y}px`, transform: "translateY(-50%)" }}
-        >
-          {/* Laser Reticle Line */}
-          <div
-            className="h-px w-full opacity-55 transition-colors duration-150"
-            style={{
-              background: `linear-gradient(90deg, ${activeMeta.color} 0%, ${activeMeta.color}66 55%, transparent 100%)`,
-            }}
-          />
-          {/* Probe Diamond & Velocity Trail */}
-          <div className="absolute left-3 flex flex-col items-center">
-            {!isMovingUp && !settled && (
-              <div
-                className="w-1 rounded-full transition-all duration-75"
-                style={{
-                  height: `${trailHeight}px`,
-                  marginBottom: "2px",
-                  background: `linear-gradient(to top, ${activeMeta.color}, transparent)`,
-                  transform: `translateY(-${trailHeight / 2}px)`,
-                }}
-              />
-            )}
-            <div
-              className="h-3.5 w-3.5 rotate-45 border-2 transition-colors duration-150"
-              style={{
-                borderColor: "#E6EDF3",
-                backgroundColor: activeMeta.color,
-                boxShadow: `0 0 14px ${activeMeta.color}`,
-              }}
-            />
-            {isMovingUp && !settled && (
-              <div
-                className="w-1 rounded-full transition-all duration-75"
-                style={{
-                  height: `${trailHeight}px`,
-                  marginTop: "2px",
-                  background: `linear-gradient(to bottom, ${activeMeta.color}, transparent)`,
-                  transform: `translateY(${trailHeight / 2}px)`,
-                }}
-              />
-            )}
-          </div>
-        </div>
-
-        {/* Top & Bottom Vignette Fade inside Shaft */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-[#090D13] to-transparent"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-10 bg-gradient-to-t from-[#090D13] to-transparent"
-        />
-
-        {/* Live Depth & Score HUD Overlay (Right Side of Viewport) */}
-        <div className="pointer-events-none absolute right-3 top-3 z-30 flex flex-col items-end gap-1.5 rounded-lg border border-[#30363D]/90 bg-[#0D1117]/90 px-3.5 py-2.5 backdrop-blur-sm">
-          <div className="flex items-baseline gap-2.5 font-mono">
-            <span className="text-[10px] uppercase tracking-widest text-[#8B949E]">
-              DEPTH
-            </span>
-            <span
-              className="text-2xl font-extrabold tabular-nums transition-colors duration-150"
+              className="font-pixel text-4xl font-bold tabular-nums sm:text-5xl"
               style={{ color: activeMeta.color }}
             >
               {displayDepth}m
             </span>
-          </div>
-          <div className="flex items-baseline gap-2 font-mono">
-            <span className="text-[10px] uppercase tracking-widest text-[#8B949E]">
-              SCORE
-            </span>
-            <span className="text-base font-bold tabular-nums text-[#E6EDF3]">
+            <span className="font-pixel text-2xl font-bold tabular-nums text-[#E6EDF3]">
               +{displayPoints}
             </span>
           </div>
           <div
-            className="mt-0.5 rounded px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider"
+            className="mt-2.5 rounded-[2px] border px-3 py-1 font-pixel text-xs font-bold uppercase tracking-wider"
             style={{
-              color:
-                trapBannerActive && !settled
-                  ? "#0D1117"
-                  : activeMeta.color,
-              backgroundColor:
-                trapBannerActive && !settled
-                  ? "#D29922"
-                  : activeMeta.bgTint,
-              border: `1px solid ${activeMeta.borderTint}`,
+              color: trapPhase ? "#070b14" : activeMeta.color,
+              backgroundColor: trapPhase ? "#F59E0B" : activeMeta.bgTint,
+              borderColor: activeMeta.color,
             }}
           >
-            {bannerText}
+            {statusBanner}
           </div>
         </div>
-      </div>
 
-      {/* Answer Summary Row */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+        <div className="pixel-panel inline-flex items-center gap-2 bg-[#070b14]/80 px-3 py-1.5 font-pixel text-[10px] text-[#94A3B8]">
+          <FastForward className="h-3 w-3 text-[#38BDF8]" />
+          <span>PRESS ENTER OR CLICK TO SNAP</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Once locked: sleek pixel-bordered Lock Card anchored in LOWER half, leaving probe & stratum visible above!
+  const isTrapSettled = round.tier === "hn_bait";
+  const isRootCause = round.tier === "root_cause";
+
+  return (
+    <div
+      onClick={handleInteract}
+      role="button"
+      tabIndex={0}
+      className="flex min-h-[calc(100vh-96px)] w-full cursor-pointer flex-col justify-end pb-4 sm:pb-6"
+    >
+      <div
+        className={`pixel-panel-lg mx-auto w-full max-w-2xl bg-[#0a101d]/92 p-5 backdrop-blur-md sm:p-6 ${
+          isMiss
+            ? "animate-miss-glitch"
+            : isRootCause
+            ? "animate-root-pulse animate-impact-shake"
+            : isTrapSettled
+            ? "animate-trap-snap"
+            : "animate-slide-up"
+        }`}
+        style={{ borderColor: finalMeta.color }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="font-pixel text-[11px] text-[#94A3B8]">
+              FRAME {roundIndex + 1}/{totalRounds} LOCKED
+            </span>
+            {round.layer === 2 && (
+              <span className="rounded-[2px] border border-[#334155] bg-[#070b14] px-2 py-0.5 font-pixel text-[9px] text-[#94A3B8]">
+                FUZZY
+              </span>
+            )}
+            {round.layer === 3 && (
+              <span className="inline-flex items-center gap-1 rounded-[2px] border border-[#F97316]/60 bg-[#F97316]/15 px-2 py-0.5 font-pixel text-[9px] text-[#F97316]">
+                <Sparkles className="h-2.5 w-2.5" />
+                AI VERIFIED
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-baseline gap-3 font-pixel">
+            <span className="text-xs text-[#94A3B8]">{targetDepth}m</span>
+            <span
+              className="text-xl font-bold"
+              style={{ color: finalMeta.color }}
+            >
+              +{round.points} PTS
+            </span>
+          </div>
+        </div>
+
+        {/* Tier Badge + Canonical Answer */}
+        <div className="mt-3.5 flex items-center gap-3">
           {isMiss ? (
-            <XCircle className="h-7 w-7 shrink-0 text-[#F85149]" />
-          ) : isTrapSnapSettled ? (
-            <AlertTriangle className="h-7 w-7 shrink-0 text-[#D29922]" />
+            <XCircle className="h-7 w-7 shrink-0 text-[#EF4444]" />
+          ) : isTrapSettled ? (
+            <AlertTriangle className="h-7 w-7 shrink-0 text-[#F59E0B]" />
           ) : (
             <CheckCircle2
-              className="h-7 w-7 shrink-0 transition-colors duration-150"
-              style={{ color: activeMeta.color }}
+              className="h-7 w-7 shrink-0"
+              style={{ color: finalMeta.color }}
             />
           )}
 
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`rounded-md px-2.5 py-0.5 font-mono text-xs font-bold uppercase tracking-wider ${
-                  settled && round.tier === "root_cause"
-                    ? "root-cause-gradient text-[#0D1117]"
-                    : ""
+                className={`rounded-[2px] px-2.5 py-0.5 font-pixel text-[11px] font-bold uppercase ${
+                  isRootCause ? "root-cause-gradient text-[#070b14]" : ""
                 }`}
                 style={
-                  settled && round.tier === "root_cause"
+                  isRootCause
                     ? undefined
                     : {
-                        color: activeMeta.color,
-                        backgroundColor: activeMeta.bgTint,
-                        border: `1px solid ${activeMeta.borderTint}`,
+                        color: finalMeta.color,
+                        backgroundColor: finalMeta.bgTint,
+                        border: `1px solid ${finalMeta.color}`,
                       }
                 }
               >
-                {settled
-                  ? isTrapSnapSettled
-                    ? "TRAP DETECTED · HN BAIT"
-                    : finalMeta.displayName
-                  : activeMeta.displayName}
+                {isTrapSettled ? "TRAP DETECTED · HN BAIT" : finalMeta.displayName}
               </span>
               {!isMiss && round.rawInput && (
-                <span className="font-mono text-xs text-[#8B949E]">
-                  input: &quot;{round.rawInput}&quot;
+                <span className="font-mono text-xs text-[#94A3B8]">
+                  typed: &quot;{round.rawInput}&quot;
                 </span>
               )}
             </div>
 
-            <h3 className="mt-1 font-mono text-xl font-bold text-[#E6EDF3] sm:text-2xl">
+            <h3 className="font-display mt-1 truncate text-2xl font-bold text-[#E6EDF3]">
               {isMiss
                 ? round.skipped
                   ? "Frame Skipped"
                   : "Timer Expired"
-                : settled
-                ? round.canonical
-                : `Diving "${round.rawInput}"...`}
+                : round.canonical}
             </h3>
           </div>
         </div>
-      </div>
 
-      {/* Staged Post-Lock Explanation & Countdown */}
-      <div
-        className={`mt-4 transition-all duration-300 ${
-          settled
-            ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-1 opacity-25"
-        }`}
-      >
-        <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-3.5">
-          {settled ? (
-            <p className="animate-slide-up text-sm leading-relaxed text-[#E6EDF3]">
-              {round.explanation ||
-                "No valid answer was locked before the stack frame unwound."}
-            </p>
-          ) : (
-            <p className="font-mono text-xs text-[#8B949E]">
-              Awaiting stack lock-in...
-            </p>
-          )}
+        {/* 1-Sentence Technical Explanation */}
+        <div className="mt-3.5 rounded-[2px] border border-[#1e293b] bg-[#070b14]/90 p-3">
+          <p className="font-mono text-xs leading-relaxed text-[#E2E8F0] sm:text-sm">
+            {round.explanation ||
+              "No valid answer was locked before the 25-second clock expired."}
+          </p>
         </div>
 
-        <div className="mt-4 space-y-2">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0D1117]">
+        {/* Auto-Advance Bar + NEXT FRAME Button */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="h-2 min-w-[140px] flex-1 overflow-hidden border border-[#1e293b] bg-[#070b14]">
             <div
               className="h-full transition-[width] duration-75 ease-linear"
               style={{
-                width: settled ? `${progress}%` : "100%",
-                backgroundColor: activeMeta.color,
-                opacity: settled ? 1 : 0.3,
+                width: `${progress}%`,
+                backgroundColor: finalMeta.color,
               }}
             />
           </div>
-          <div className="flex items-center justify-between font-mono text-xs text-[#8B949E]">
-            <span>
-              {settled
-                ? `Locked at ${finalMeta.displayName} (${targetDepth}m)`
-                : "Descending stack..."}
-            </span>
-            <span className="inline-flex items-center gap-1 text-[#E6EDF3]">
-              {settled ? "Next Frame ↵" : "Click or press Enter to snap"}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </span>
-          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerAdvance();
+            }}
+            className="pixel-btn inline-flex cursor-pointer items-center gap-1.5 bg-[#E6EDF3] px-3.5 py-1.5 font-pixel text-[11px] font-bold text-[#070b14]"
+          >
+            <span>NEXT FRAME ↵</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
     </div>
