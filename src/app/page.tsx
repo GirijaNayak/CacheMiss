@@ -176,7 +176,7 @@ export default function HomePage() {
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#30363D] bg-[#0D1117] px-3 py-1 font-mono text-xs text-[#8B949E]">
                   <Calendar className="h-3.5 w-3.5 text-[#58A6FF]" />
                   <span>
-                    Daily Trace #{dayNumber} • {utcDate} UTC
+                    Daily Run #{dayNumber} • {utcDate} UTC
                   </span>
                 </span>
                 {streak.currentStreak > 0 && (
@@ -188,9 +188,11 @@ export default function HomePage() {
               </div>
 
               <h1 className="mt-6 text-3xl font-extrabold tracking-tight text-[#E6EDF3] sm:text-4xl">
-                Dig down the{" "}
-                <span className="root-cause-text-gradient">stack trace</span>.
+                Cache<span className="root-cause-text-gradient">Miss</span>
               </h1>
+              <p className="mt-2 font-mono text-sm font-semibold text-[#E6EDF3]">
+                Common answers are hot in cache. Dig for the rare ones.
+              </p>
               <p className="mt-3 text-base leading-relaxed text-[#8B949E]">
                 7 engineering prompts. 25 seconds each. Everyone knows{" "}
                 <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
@@ -200,8 +202,8 @@ export default function HomePage() {
                 <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
                   404
                 </code>
-                — you score big by pulling the rarest valid answer before the
-                clock runs dry.
+                — you score big by triggering a cache miss and pulling the
+                rarest valid answer before the clock runs dry.
               </p>
 
               {/* Quick Terminal Spec Strip */}
@@ -244,8 +246,8 @@ export default function HomePage() {
                   <Play className="h-4 w-4 fill-current" />
                   <span>
                     {session.rounds.length > 0
-                      ? `Resume Trace (${session.rounds.length}/7)`
-                      : "Begin Trace"}
+                      ? `Resume Daily Run (${session.rounds.length}/7)`
+                      : "Start Daily Run"}
                   </span>
                 </button>
 

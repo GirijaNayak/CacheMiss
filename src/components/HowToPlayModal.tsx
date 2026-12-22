@@ -41,11 +41,11 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
               id="how-to-play-title"
               className="font-mono text-lg font-bold text-[#E6EDF3]"
             >
-              How to Play StackTrace
+              How to Play CacheMiss
             </h2>
             <p className="mt-1 text-sm text-[#8B949E]">
-              Dig as deep as possible into the production stack trace. Rarer
-              valid answers score higher.
+              Common answers are hot in cache — trigger a cache miss by digging
+              deeper down the stack. Rarer valid answers score higher.
             </p>
           </div>
           <button

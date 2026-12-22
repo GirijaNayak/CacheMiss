@@ -98,7 +98,7 @@ export function SummaryScreen({
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#30363D] pb-5">
           <div>
             <div className="flex items-center gap-2 font-mono text-xs text-[#8B949E]">
-              <span>StackTrace #{dayNumber}</span>
+              <span>CacheMiss #{dayNumber}</span>
               <span>•</span>
               <span>{session.utcDate} UTC</span>
               <span>•</span>
@@ -108,7 +108,7 @@ export function SummaryScreen({
             </div>
             <h2 className="mt-2 flex items-center gap-2.5 text-2xl font-bold text-[#E6EDF3] sm:text-3xl">
               <Trophy className="h-7 w-7 text-[#F0883E]" />
-              <span>Trace Complete</span>
+              <span>Daily Run Complete</span>
             </h2>
             <p
               className="mt-1 font-mono text-sm font-semibold"
@@ -149,7 +149,7 @@ export function SummaryScreen({
         {/* Emoji Grid Preview + Share & Actions */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2 rounded-lg border border-[#30363D] bg-[#0D1117] px-3.5 py-2">
-            <span className="font-mono text-xs text-[#8B949E]">TRACE:</span>
+            <span className="font-mono text-xs text-[#8B949E]">RUN:</span>
             <span
               className="text-lg tracking-widest"
               aria-label="Emoji score grid"
@@ -189,7 +189,7 @@ export function SummaryScreen({
               type="button"
               onClick={onReplayPractice}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#30363D] bg-[#0D1117] px-3 py-2 font-mono text-xs text-[#8B949E] transition-colors hover:text-[#E6EDF3]"
-              title="Reset today's local trace for this track"
+              title="Reset today's local run for this track"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset Track</span>

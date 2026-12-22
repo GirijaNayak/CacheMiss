@@ -36,7 +36,7 @@ export function Header({
           </span>
           <div className="flex flex-col">
             <span className="font-mono text-base font-bold tracking-tight">
-              Stack<span className="root-cause-text-gradient">Trace</span>
+              Cache<span className="root-cause-text-gradient">Miss</span>
             </span>
             <span className="hidden font-mono text-[10px] uppercase tracking-widest text-[#8B949E] sm:block">
               prod://daily-trivia
@@ -44,7 +44,7 @@ export function Header({
           </div>
         </Link>
 
-        {/* Track Selector (visible on Daily Trace home) */}
+        {/* Track Selector (visible on Daily Run home) */}
         {!isMultiplayer && onSelectTrack && (
           <div
             className="flex items-center rounded-lg border border-[#30363D] bg-[#161B22] p-1"
@@ -64,7 +64,7 @@ export function Header({
                   onClick={() => onSelectTrack(track)}
                   title={
                     disableTrackSwitch && !active
-                      ? "Finish or reset current trace to switch tracks"
+                      ? "Finish or reset current run to switch tracks"
                       : TRACK_LABELS[track]
                   }
                   className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-all ${
@@ -94,7 +94,7 @@ export function Header({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#30363D] bg-[#161B22] px-3 py-1.5 font-mono text-xs font-medium text-[#E6EDF3] transition-colors hover:border-[#58A6FF]/60 hover:bg-[#1C2128]"
             >
               <Terminal className="h-3.5 w-3.5 text-[#F0883E]" />
-              <span>Daily Trace</span>
+              <span>Daily Run</span>
             </Link>
           ) : (
             <Link
