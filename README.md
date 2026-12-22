@@ -30,9 +30,9 @@
 
 | Capability | Implementation |
 | :--- | :--- |
-| **Daily Run Engine** | Deterministic UTC-seeded prompt selection (`YYYY-MM-DD`) across three tracks (`All / Mixed`, `Web & Frontend`, `Systems & Infra`), 25-second per-frame timer, and `localStorage` streak persistence. |
+| **Daily Run Engine** | Deterministic UTC-seeded prompt selection (`YYYY-MM-DD`) across four tracks (`All SWE`, `Web & Frontend`, `Systems & Infra`, and `General CS` for beginner-friendly CS & everyday tech), 25-second per-frame timer, and `localStorage` streak persistence. |
 | **3-Layer Validation Pipeline** | Sub-20ms local exact/alias lookup and `fastest-levenshtein` fuzzy matching in front of an optional `gemini-2.5-flash` structured JSON judge at `POST /api/validate`. |
-| **Merge Conflict Multiplayer** | 4-character private rooms (`/multiplayer/[roomCode]`) over Supabase Realtime Presence and Broadcast with a 15-second turn clock, 3 lives per player, duplicate rejection, and an offline `+ Practice Bot` fallback. |
+| **Merge Conflict Multiplayer** | 4-character private rooms (`/multiplayer/[roomCode]`) over Supabase Realtime Presence and Broadcast with selectable `SWE` or `General CS` decks, 15-second turn clock, 3 lives per player, duplicate rejection, and an offline `+ Practice Bot` fallback. |
 | **Zero-Signup Architecture** | Instant entry with keyboard-first input (`Enter` submits/advances, `Esc` skips), spoiler-free share grid generation, and expandable post-game *Deep Cuts* technical explanations. |
 
 ---
@@ -177,7 +177,7 @@ CacheMiss isolates external dependencies behind null-safe guards in [`src/lib/su
 
 | Feature | Zero-Config Local Mode (`npm run dev`) | Full Cloud Mode (Supabase + Gemini) |
 | :--- | :--- | :--- |
-| **Solo Daily Run** | Full 14-prompt dataset in [`src/data/prompts.ts`](src/data/prompts.ts); progress persisted to `localStorage` | Identical client UX with server-side `submissions` logging |
+| **Solo Daily Run** | Full 21-prompt dataset (7 Web, 7 Systems, 7 General CS) in [`src/data/prompts.ts`](src/data/prompts.ts); progress persisted to `localStorage` | Identical client UX with server-side `submissions` logging |
 | **Answer Validation** | Layer 1 exact/alias + Layer 2 `fastest-levenshtein` (`llmSkipped: true` on miss) | Layers 1 & 2 plus Layer 3 `gemini-2.5-flash` structured JSON judging |
 | **Novel Answer Logging** | Skipped cleanly without errors | Accepted Layer 3 answers queued in `pending_answers` (`status = 'pending'`) |
 | **Merge Conflict Multiplayer** | Inspectable lobby & room UI with local `+ Practice Bot` opponent | Live 2–8 player rooms via Supabase Realtime Presence & Broadcast (`room:<CODE>`) |
@@ -189,7 +189,7 @@ CacheMiss isolates external dependencies behind null-safe guards in [`src/lib/su
 
 | Table | Purpose |
 | :--- | :--- |
-| `public.prompts` | Stores prompt metadata (`id`, `track` in `'web' \| 'systems'`, `question`, `hint`). |
+| `public.prompts` | Stores prompt metadata (`id`, `track` in `'web' \| 'systems' \| 'general'`, `question`, `hint`). |
 | `public.answers` | Stores curated answers (`prompt_id`, `canonical`, `aliases[]`, `tier`, `explanation`) with `(prompt_id, canonical)` uniqueness. |
 | `public.submissions` | Logs submitted answers (`prompt_id`, `utc_date`, `track`, `raw_input`, `canonical`, `tier`, `points`). |
 | `public.pending_answers` | Queues Layer 3 AI-verified answers (`prompt_id`, `raw_input`, `canonical_name`, `explanation`, `status` in `'pending' \| 'approved' \| 'rejected'`). |
@@ -202,6 +202,7 @@ CacheMiss isolates external dependencies behind null-safe guards in [`src/lib/su
 | `localStorage` | `cachemiss_streak` | Tracks `currentStreak`, `bestStreak`, `lastCompletedUtcDate`, and `gamesPlayed`. |
 | `sessionStorage` | `cachemiss_mp_name` | Stores the player's display name for Merge Conflict rooms. |
 | `sessionStorage` | `cachemiss_mp_host_<ROOMCODE>` | Marks room host state for the generated 4-character room code. |
+| `sessionStorage` | `cachemiss_mp_deck_<ROOMCODE>` | Stores the selected Merge Conflict deck (`swe` or `general`). |
 
 </details>
 
@@ -273,7 +274,7 @@ src/
 │   ├── StackMeter.tsx               # Vertical call-stack depth indicator
 │   └── SummaryScreen.tsx            # Score breakdown, Deep Cuts, Share
 ├── data/
-│   └── prompts.ts                   # 14 curated engineering trivia prompts
+│   └── prompts.ts                   # 21 curated trivia prompts (Web, Systems, General CS)
 ├── lib/
 │   ├── daily.ts                     # Deterministic UTC selector & storage
 │   ├── scoring.ts                   # Tier definitions, ranks, share formatter
@@ -298,7 +299,7 @@ import type { TriviaPrompt } from "@/data/prompts";
 const examplePrompt: TriviaPrompt = {
   id: "sorting-algorithms",
   topic: "Sorting algorithms",
-  track: "systems", // "web" | "systems"
+  track: "systems", // "web" | "systems" | "general"
   question: "Name a sorting algorithm.",
   hint: "Comparison-based, non-comparison, external, or esoteric.",
   answers: [
@@ -338,8 +339,8 @@ npm run lint && npm run build
 
 ### Roadmap
 
-- [x] Deterministic UTC Daily Run engine across `All`, `Web`, and `Systems` tracks
-- [x] 14 curated engineering prompts with 30+ tiered answers and explanations each
+- [x] Deterministic UTC Daily Run engine across `All SWE`, `Web`, `Systems`, and `General CS` tracks
+- [x] 21 curated prompts (7 Web, 7 Systems, 7 General CS) with 30+ tiered answers and explanations each
 - [x] 3-layer validation pipeline (`Exact/Alias` -> `fastest-levenshtein` -> `gemini-2.5-flash`)
 - [x] Real-time Merge Conflict multiplayer via Supabase Realtime + offline `+ Practice Bot`
 - [ ] Dynamic rarity tier recalibration driven by aggregated `submissions` frequency
