@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Bot,
@@ -36,8 +37,11 @@ interface UsedAnswer {
   playerName: string;
 }
 
+type MultiplayerDeck = "swe" | "general";
+
 interface RoomGameState {
   phase: "waiting" | "playing" | "finished";
+  deck: MultiplayerDeck;
   promptIndex: number;
   players: PlayerState[];
   activePlayerIndex: number;
@@ -61,6 +65,8 @@ export default function MultiplayerRoomPage({
 }) {
   const { roomCode: rawRoomCode } = use(params);
   const roomCode = rawRoomCode.toUpperCase();
+  const searchParams = useSearchParams();
+  const queryDeck = searchParams.get("deck") === "general" ? "general" : null;
 
   const [howToOpen, setHowToOpen] = useState(false);
   const [playerId] = useState(() => createPlayerId());
@@ -68,8 +74,9 @@ export default function MultiplayerRoomPage({
   const [isHost, setIsHost] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  const [gameState, setGameState] = useState<RoomGameState>({
+  const [gameState, setGameState] = useState<RoomGameState>(() => ({
     phase: "waiting",
+    deck: queryDeck ?? "swe",
     promptIndex: 0,
     players: [],
     activePlayerIndex: 0,
@@ -77,7 +84,7 @@ export default function MultiplayerRoomPage({
     turnDeadlineMs: 0,
     winnerName: null,
     lastEvent: "Waiting for players to join...",
-  });
+  }));
 
   const [input, setInput] = useState("");
   const [isValidating, setIsValidating] = useState(false);
@@ -90,7 +97,7 @@ export default function MultiplayerRoomPage({
   const gameStateRef = useRef(gameState);
   gameStateRef.current = gameState;
 
-  // Read player name and host flag from sessionStorage
+  // Read player name, host flag, and deck preference from sessionStorage / query
   useEffect(() => {
     if (typeof window === "undefined") return;
     const savedName =
@@ -98,17 +105,23 @@ export default function MultiplayerRoomPage({
       `Dev_${playerId.slice(-4)}`;
     const hostFlag =
       window.sessionStorage.getItem(`cachemiss_mp_host_${roomCode}`) === "1";
+    const storedDeck = window.sessionStorage.getItem(
+      `cachemiss_mp_deck_${roomCode}`
+    );
+    const resolvedDeck: MultiplayerDeck =
+      queryDeck ?? (storedDeck === "general" ? "general" : "swe");
+
     setPlayerName(savedName);
     setIsHost(hostFlag);
 
-    // Initialize local player immediately if Supabase is absent
-    if (!isSupabaseConfigured) {
-      setGameState((prev) => ({
-        ...prev,
-        players: [{ id: playerId, name: savedName, lives: STARTING_LIVES }],
-      }));
-    }
-  }, [playerId, roomCode]);
+    setGameState((prev) => ({
+      ...prev,
+      deck: prev.phase === "waiting" ? resolvedDeck : prev.deck,
+      players: !isSupabaseConfigured
+        ? [{ id: playerId, name: savedName, lives: STARTING_LIVES }]
+        : prev.players,
+    }));
+  }, [playerId, queryDeck, roomCode]);
 
   const broadcastState = useCallback((next: RoomGameState) => {
     setGameState(next);
@@ -192,9 +205,19 @@ export default function MultiplayerRoomPage({
     return () => window.clearInterval(id);
   }, [gameState.phase]);
 
+  const deckPrompts = useMemo(
+    () =>
+      PROMPTS.filter((p) =>
+        gameState.deck === "general"
+          ? p.track === "general"
+          : p.track !== "general"
+      ),
+    [gameState.deck]
+  );
+
   const currentPrompt = useMemo(
-    () => PROMPTS[gameState.promptIndex % PROMPTS.length],
-    [gameState.promptIndex]
+    () => deckPrompts[gameState.promptIndex % deckPrompts.length],
+    [deckPrompts, gameState.promptIndex]
   );
 
   const activePlayer = gameState.players[gameState.activePlayerIndex];
@@ -245,7 +268,10 @@ export default function MultiplayerRoomPage({
     }
 
     const nextIdx = getNextAliveIndex(updatedPlayers, prev.activePlayerIndex);
-    const nextPromptIdx = (prev.promptIndex + 1) % PROMPTS.length;
+    const deckCount = PROMPTS.filter((p) =>
+      prev.deck === "general" ? p.track === "general" : p.track !== "general"
+    ).length;
+    const nextPromptIdx = (prev.promptIndex + 1) % Math.max(1, deckCount);
     broadcastState({
       ...prev,
       players: updatedPlayers,
@@ -281,7 +307,11 @@ export default function MultiplayerRoomPage({
 
     const timer = window.setTimeout(() => {
       const prev = gameStateRef.current;
-      const prompt = PROMPTS[prev.promptIndex % PROMPTS.length];
+      const activeDeckPrompts = PROMPTS.filter((p) =>
+        prev.deck === "general" ? p.track === "general" : p.track !== "general"
+      );
+      const prompt =
+        activeDeckPrompts[prev.promptIndex % activeDeckPrompts.length];
       const usedSet = new Set(
         prev.usedAnswers.map((u) => u.canonical.toLowerCase())
       );
@@ -341,9 +371,10 @@ export default function MultiplayerRoomPage({
       ...p,
       lives: STARTING_LIVES,
     }));
-    const startIdx = Math.floor(Math.random() * PROMPTS.length);
+    const startIdx = Math.floor(Math.random() * deckPrompts.length);
     broadcastState({
       phase: "playing",
+      deck: gameState.deck,
       promptIndex: startIdx,
       players: resetPlayers,
       activePlayerIndex: 0,
@@ -479,6 +510,19 @@ export default function MultiplayerRoomPage({
                 <span className="font-mono text-sm font-bold text-[#E6EDF3]">
                   Room {roomCode}
                 </span>
+                <span
+                  className="rounded px-2 py-0.5 font-mono text-[10px] font-semibold uppercase"
+                  style={{
+                    color:
+                      gameState.deck === "general" ? "#3FB950" : "#58A6FF",
+                    backgroundColor:
+                      gameState.deck === "general"
+                        ? "rgba(63, 185, 80, 0.12)"
+                        : "rgba(88, 166, 255, 0.12)",
+                  }}
+                >
+                  {gameState.deck === "general" ? "General CS Deck" : "SWE Deck"}
+                </span>
                 <button
                   type="button"
                   onClick={handleCopyCode}
@@ -561,7 +605,9 @@ export default function MultiplayerRoomPage({
                 <Crown className="mx-auto h-10 w-10 text-[#F0883E]" />
                 <div>
                   <p className="font-mono text-xs uppercase tracking-wider text-[#8B949E]">
-                    Last Engineer Standing
+                    {gameState.deck === "general"
+                      ? "Last Player Standing"
+                      : "Last Engineer Standing"}
                   </p>
                   <h2 className="mt-1 font-mono text-3xl font-extrabold text-[#E6EDF3]">
                     {gameState.winnerName} Wins!

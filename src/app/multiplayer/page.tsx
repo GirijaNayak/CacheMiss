@@ -33,6 +33,7 @@ export default function MultiplayerLobbyPage() {
   const [howToOpen, setHowToOpen] = useState(false);
 
   const [hostName, setHostName] = useState("");
+  const [deck, setDeck] = useState<"swe" | "general">("swe");
   const [joinName, setJoinName] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +49,9 @@ export default function MultiplayerLobbyPage() {
     if (typeof window !== "undefined") {
       window.sessionStorage.setItem("cachemiss_mp_name", cleanName);
       window.sessionStorage.setItem(`cachemiss_mp_host_${code}`, "1");
+      window.sessionStorage.setItem(`cachemiss_mp_deck_${code}`, deck);
     }
-    router.push(`/multiplayer/${code}`);
+    router.push(`/multiplayer/${code}?deck=${deck}`);
   };
 
   const handleJoinRoom = (e: React.FormEvent) => {
@@ -164,6 +166,38 @@ export default function MultiplayerLobbyPage() {
                   className="mt-1.5 w-full rounded-lg border border-[#30363D] bg-[#0D1117] px-3.5 py-2.5 font-mono text-sm text-[#E6EDF3] placeholder-[#8B949E]/50 focus:border-[#58A6FF] focus:outline-none"
                 />
               </label>
+
+              <div className="mt-4">
+                <span className="font-mono text-xs text-[#8B949E]">
+                  Prompt Deck
+                </span>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDeck("swe")}
+                    className={`cursor-pointer rounded-lg border px-3 py-2 text-left font-mono text-xs transition-colors ${
+                      deck === "swe"
+                        ? "border-[#58A6FF]/70 bg-[#58A6FF]/15 text-[#E6EDF3]"
+                        : "border-[#30363D] bg-[#0D1117] text-[#8B949E] hover:text-[#E6EDF3]"
+                    }`}
+                  >
+                    <div className="font-bold">SWE</div>
+                    <div className="text-[10px] opacity-80">Web &amp; Systems</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeck("general")}
+                    className={`cursor-pointer rounded-lg border px-3 py-2 text-left font-mono text-xs transition-colors ${
+                      deck === "general"
+                        ? "border-[#3FB950]/70 bg-[#3FB950]/15 text-[#3FB950]"
+                        : "border-[#30363D] bg-[#0D1117] text-[#8B949E] hover:text-[#E6EDF3]"
+                    }`}
+                  >
+                    <div className="font-bold">General CS</div>
+                    <div className="text-[10px] opacity-80">Beginner CS &amp; Tech</div>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <button

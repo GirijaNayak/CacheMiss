@@ -67,8 +67,9 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
                 <span>25s Per Frame</span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#8B949E]">
-                7 daily prompts. Unlimited guesses per prompt until one valid
-                answer locks in or time runs out.
+                7 daily prompts across 4 tracks (All SWE, Web, Systems, and
+                General CS for beginner-friendly CS &amp; everyday tech).
+                Unlimited guesses until one locks in.
               </p>
             </div>
             <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-3">

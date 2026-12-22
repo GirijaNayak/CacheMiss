@@ -34,6 +34,13 @@ import {
   type TrackKey,
 } from "@/lib/scoring";
 
+const TRACK_DESCRIPTIONS: Record<TrackKey, string> = {
+  all: "Web & Systems mix — pure software engineering.",
+  web: "Frontend, HTTP, CSS, JS/TS tooling, Git & web security.",
+  systems: "Algorithms, Linux CLI, databases, concurrency & cloud infra.",
+  general: "Beginner-friendly CS & everyday tech.",
+};
+
 function createFreshSession(
   utcDate: string,
   track: TrackKey
@@ -194,17 +201,73 @@ export default function HomePage() {
                 Common answers are hot in cache. Dig for the rare ones.
               </p>
               <p className="mt-3 text-base leading-relaxed text-[#8B949E]">
-                7 engineering prompts. 25 seconds each. Everyone knows{" "}
-                <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
-                  Bubble Sort
-                </code>{" "}
-                or{" "}
-                <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
-                  404
-                </code>
-                — you score big by triggering a cache miss and pulling the
-                rarest valid answer before the clock runs dry.
+                {track === "general" ? (
+                  <>
+                    7 beginner-friendly CS &amp; everyday tech prompts. 25
+                    seconds each. Everyone knows{" "}
+                    <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
+                      Chrome
+                    </code>{" "}
+                    or{" "}
+                    <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
+                      .pdf
+                    </code>
+                    — trigger a cache miss by pulling the rarest valid answer
+                    before the clock runs dry.
+                  </>
+                ) : (
+                  <>
+                    7 engineering prompts. 25 seconds each. Everyone knows{" "}
+                    <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
+                      Bubble Sort
+                    </code>{" "}
+                    or{" "}
+                    <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
+                      404
+                    </code>
+                    — you score big by triggering a cache miss and pulling the
+                    rarest valid answer before the clock runs dry.
+                  </>
+                )}
               </p>
+
+              {/* Landing Track Selector */}
+              <div className="mt-5 rounded-xl border border-[#30363D] bg-[#0D1117] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
+                    Select Track
+                  </span>
+                  <span className="font-mono text-[11px] text-[#8B949E]">
+                    {TRACK_DESCRIPTIONS[track]}
+                  </span>
+                </div>
+                <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {(["all", "web", "systems", "general"] as TrackKey[]).map(
+                    (t) => {
+                      const active = track === t;
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => handleTrackChange(t)}
+                          className={`cursor-pointer rounded-lg border px-3 py-2 text-left font-mono text-xs transition-all ${
+                            active
+                              ? t === "general"
+                                ? "border-[#3FB950]/60 bg-[#3FB950]/12 text-[#3FB950]"
+                                : "border-[#58A6FF]/60 bg-[#58A6FF]/12 text-[#E6EDF3]"
+                              : "border-[#30363D] bg-[#161B22] text-[#8B949E] hover:border-[#8B949E]/60 hover:text-[#E6EDF3]"
+                          }`}
+                        >
+                          <div className="font-bold">{TRACK_LABELS[t]}</div>
+                          <div className="mt-0.5 text-[10px] opacity-80">
+                            {t === "general" ? "Beginner CS" : "SWE Track"}
+                          </div>
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+              </div>
 
               {/* Quick Terminal Spec Strip */}
               <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -325,11 +388,24 @@ export default function HomePage() {
                   <span>{TRACK_LABELS[track]}</span>
                 </div>
                 <p className="mt-2 leading-relaxed">
-                  Tip: Classic memes like{" "}
-                  <span className="text-[#D29922]">Bogosort</span> or{" "}
-                  <span className="text-[#D29922]">418</span> are trapped in{" "}
-                  <span className="text-[#D29922]">HN Bait (15 pts)</span>. Dig
-                  deeper!
+                  {track === "general" ? (
+                    <>
+                      Tip: Cliché &quot;clever&quot; pulls like{" "}
+                      <span className="text-[#D29922]">Vim</span> or{" "}
+                      <span className="text-[#D29922]">TempleOS</span> are
+                      trapped in{" "}
+                      <span className="text-[#D29922]">HN Bait (15 pts)</span>.
+                      Dig deeper!
+                    </>
+                  ) : (
+                    <>
+                      Tip: Classic memes like{" "}
+                      <span className="text-[#D29922]">Bogosort</span> or{" "}
+                      <span className="text-[#D29922]">418</span> are trapped in{" "}
+                      <span className="text-[#D29922]">HN Bait (15 pts)</span>.
+                      Dig deeper!
+                    </>
+                  )}
                 </p>
               </div>
             </div>

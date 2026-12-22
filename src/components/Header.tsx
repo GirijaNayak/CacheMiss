@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HelpCircle, Layers, Swords, Terminal } from "lucide-react";
-import { TRACK_LABELS, type TrackKey } from "@/lib/scoring";
+import { type TrackKey } from "@/lib/scoring";
 
 interface HeaderProps {
   selectedTrack?: TrackKey;
@@ -12,7 +12,21 @@ interface HeaderProps {
   disableTrackSwitch?: boolean;
 }
 
-const TRACKS: TrackKey[] = ["all", "web", "systems"];
+const TRACKS: TrackKey[] = ["all", "web", "systems", "general"];
+
+const TRACK_SHORT_LABELS: Record<TrackKey, string> = {
+  all: "All SWE",
+  web: "Web",
+  systems: "Systems",
+  general: "General CS",
+};
+
+const TRACK_TOOLTIPS: Record<TrackKey, string> = {
+  all: "All SWE (Web & Systems mix)",
+  web: "Web & Frontend",
+  systems: "Systems & Infra",
+  general: "General CS (Beginner-friendly CS & everyday tech)",
+};
 
 export function Header({
   selectedTrack = "all",
@@ -47,40 +61,45 @@ export function Header({
         {/* Track Selector (visible on Daily Run home) */}
         {!isMultiplayer && onSelectTrack && (
           <div
-            className="flex items-center rounded-lg border border-[#30363D] bg-[#161B22] p-1"
+            className="flex max-w-full items-center overflow-x-auto rounded-lg border border-[#30363D] bg-[#161B22] p-1"
             role="tablist"
             aria-label="Track selector"
           >
-            <Layers className="ml-2 mr-1.5 hidden h-3.5 w-3.5 text-[#8B949E] sm:block" />
+            <Layers className="ml-2 mr-1.5 hidden h-3.5 w-3.5 shrink-0 text-[#8B949E] sm:block" />
             {TRACKS.map((track) => {
               const active = selectedTrack === track;
               return (
-                <button
-                  key={track}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  disabled={disableTrackSwitch && !active}
-                  onClick={() => onSelectTrack(track)}
-                  title={
-                    disableTrackSwitch && !active
-                      ? "Finish or reset current run to switch tracks"
-                      : TRACK_LABELS[track]
-                  }
-                  className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-all ${
-                    active
-                      ? "bg-[#21262D] text-[#E6EDF3] shadow-sm ring-1 ring-[#30363D]"
-                      : disableTrackSwitch
-                      ? "cursor-not-allowed text-[#8B949E]/40"
-                      : "cursor-pointer text-[#8B949E] hover:text-[#E6EDF3]"
-                  }`}
-                >
-                  {track === "all"
-                    ? "All"
-                    : track === "web"
-                    ? "Web"
-                    : "Systems"}
-                </button>
+                <div key={track} className="flex items-center">
+                  {track === "general" && (
+                    <span
+                      aria-hidden="true"
+                      className="mx-1 h-4 w-px bg-[#30363D]"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    disabled={disableTrackSwitch && !active}
+                    onClick={() => onSelectTrack(track)}
+                    title={
+                      disableTrackSwitch && !active
+                        ? "Finish or reset current run to switch tracks"
+                        : TRACK_TOOLTIPS[track]
+                    }
+                    className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium transition-all sm:px-2.5 sm:text-xs ${
+                      active
+                        ? track === "general"
+                          ? "bg-[#3FB950]/15 text-[#3FB950] shadow-sm ring-1 ring-[#3FB950]/40"
+                          : "bg-[#21262D] text-[#E6EDF3] shadow-sm ring-1 ring-[#30363D]"
+                        : disableTrackSwitch
+                        ? "cursor-not-allowed text-[#8B949E]/40"
+                        : "cursor-pointer text-[#8B949E] hover:text-[#E6EDF3]"
+                    }`}
+                  >
+                    {TRACK_SHORT_LABELS[track]}
+                  </button>
+                </div>
               );
             })}
           </div>
