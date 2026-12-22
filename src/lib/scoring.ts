@@ -186,12 +186,13 @@ export function getDayNumber(utcDate: string): number {
   return Math.max(1, diffDays);
 }
 
-export type TrackKey = "all" | "web" | "systems";
+export type TrackKey = "all" | "web" | "systems" | "general";
 
 export const TRACK_LABELS: Record<TrackKey, string> = {
-  all: "All / Mixed",
+  all: "All SWE",
   web: "Web & Frontend",
   systems: "Systems & Infra",
+  general: "General CS",
 };
 
 export function formatShareText(params: {
@@ -204,7 +205,7 @@ export function formatShareText(params: {
   const dayNum = getDayNumber(params.utcDate);
   const grid = params.tiers.map((t) => getTierMeta(t).emoji).join("");
   const trackSuffix =
-    params.track === "all" ? "" : ` [${TRACK_LABELS[params.track]}]`;
+    params.track === "all" ? "" : ` (${TRACK_LABELS[params.track]})`;
   const lines = [
     `CacheMiss #${dayNum}${trackSuffix} | ${params.totalScore}/700`,
     grid,

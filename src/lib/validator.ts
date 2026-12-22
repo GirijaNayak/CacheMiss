@@ -17,7 +17,8 @@ export interface ValidationResult {
 /**
  * Normalizes user input and stored answer strings:
  * lowercase, trim, collapse internal whitespace, strip leading/trailing
- * wrapper punctuation while preserving meaningful symbols like +, #, /, --.
+ * wrapper punctuation (including leading dots like ".pdf" -> "pdf")
+ * while preserving meaningful symbols like +, #, /, --.
  */
 export function normalizeAnswer(raw: string): string {
   return raw
@@ -26,6 +27,10 @@ export function normalizeAnswer(raw: string): string {
     .replace(/\s+/g, " ")
     .replace(/^[\s.,;:'"?()[\]{}]+|[\s.,;:'"?()[\]{}!]+$/g, "")
     .trim();
+}
+
+function stripHyphens(value: string): string {
+  return value.replace(/-/g, "");
 }
 
 function isPurelyNumeric(value: string): boolean {
@@ -59,12 +64,22 @@ export function matchLayer1(
 ): ValidationResult | null {
   if (!normalizedInput) return null;
 
+  const normalizedNoHyphen = stripHyphens(normalizedInput);
+
   for (const answer of prompt.answers) {
-    if (normalizeAnswer(answer.canonical) === normalizedInput) {
+    const canonicalNorm = normalizeAnswer(answer.canonical);
+    if (
+      canonicalNorm === normalizedInput ||
+      stripHyphens(canonicalNorm) === normalizedNoHyphen
+    ) {
       return buildSuccess(answer, 1, false);
     }
     for (const alias of answer.aliases) {
-      if (normalizeAnswer(alias) === normalizedInput) {
+      const aliasNorm = normalizeAnswer(alias);
+      if (
+        aliasNorm === normalizedInput ||
+        stripHyphens(aliasNorm) === normalizedNoHyphen
+      ) {
         return buildSuccess(answer, 1, false);
       }
     }

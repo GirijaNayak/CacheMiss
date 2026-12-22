@@ -108,14 +108,21 @@ export async function POST(request: Request) {
 
     try {
       const ai = new GoogleGenAI({ apiKey: geminiApiKey });
+      const isGeneralTrack = prompt.track === "general";
       const judgePrompt = [
-        "You are a strict software engineering trivia judge for the game CacheMiss.",
+        isGeneralTrack
+          ? "You are a strict beginner-friendly computer science and everyday tech trivia judge for the game CacheMiss."
+          : "You are a strict software engineering trivia judge for the game CacheMiss.",
         `Prompt: "${prompt.question}"`,
         prompt.hint ? `Constraint/Hint: "${prompt.hint}"` : "",
         `Player's answer: "${rawInput}"`,
         "",
-        "Determine if the player's answer is strictly, factually valid for this prompt and satisfies all constraints.",
-        "Reject jokes, vague categories (e.g. 'algorithm' or 'database'), wrong eras/categories (e.g. Java for pre-1995, 200 OK for 4xx).",
+        isGeneralTrack
+          ? "Determine if the player's answer is strictly, factually valid for this beginner-friendly computer science or everyday tech prompt and satisfies every constraint."
+          : "Determine if the player's answer is strictly, factually valid for this software engineering prompt and satisfies all constraints.",
+        isGeneralTrack
+          ? "Reject jokes, non-tech answers, or vague super-categories (e.g. 'file', 'browser', 'virus', 'hardware')."
+          : "Reject jokes, vague categories (e.g. 'algorithm' or 'database'), wrong eras/categories (e.g. Java for pre-1995, 200 OK for 4xx).",
         "Return strict JSON matching:",
         '{ "is_valid": boolean, "canonical_name": string, "explanation": string, "rejection_reason": string }',
         "- If valid, canonical_name should be the clean standard technical name, explanation should be 1 crisp technical sentence, and rejection_reason should be empty string.",
