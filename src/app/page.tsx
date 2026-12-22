@@ -1,0 +1,341 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Calendar,
+  Flame,
+  Play,
+  ShieldCheck,
+  Terminal,
+  Zap,
+} from "lucide-react";
+import { Header } from "@/components/Header";
+import { HowToPlayModal } from "@/components/HowToPlayModal";
+import { GameBoard } from "@/components/GameBoard";
+import { RoundReveal } from "@/components/RoundReveal";
+import { StackMeter } from "@/components/StackMeter";
+import { SummaryScreen } from "@/components/SummaryScreen";
+import {
+  DAILY_QUESTION_COUNT,
+  getDailyPrompts,
+  getUtcDateString,
+  loadDailySession,
+  loadStreak,
+  recordStreakCompletion,
+  saveDailySession,
+  type DailySessionState,
+  type RoundRecord,
+  type StreakState,
+} from "@/lib/daily";
+import {
+  getDayNumber,
+  getTierMeta,
+  TRACK_LABELS,
+  type TrackKey,
+} from "@/lib/scoring";
+
+function createFreshSession(
+  utcDate: string,
+  track: TrackKey
+): DailySessionState {
+  return {
+    utcDate,
+    track,
+    status: "idle",
+    currentRoundIndex: 0,
+    rounds: [],
+    totalScore: 0,
+  };
+}
+
+export default function HomePage() {
+  const [mounted, setMounted] = useState(false);
+  const [utcDate, setUtcDate] = useState(() => getUtcDateString());
+  const [track, setTrack] = useState<TrackKey>("all");
+  const [session, setSession] = useState<DailySessionState>(() =>
+    createFreshSession(getUtcDateString(), "all")
+  );
+  const [streak, setStreak] = useState<StreakState>({
+    currentStreak: 0,
+    bestStreak: 0,
+    lastCompletedUtcDate: null,
+    gamesPlayed: 0,
+  });
+  const [pendingReveal, setPendingReveal] = useState<RoundRecord | null>(null);
+  const [howToOpen, setHowToOpen] = useState(false);
+
+  // Hydrate from localStorage on mount
+  useEffect(() => {
+    const todayUtc = getUtcDateString();
+    setUtcDate(todayUtc);
+    const saved = loadDailySession(todayUtc, "all");
+    setSession(saved ?? createFreshSession(todayUtc, "all"));
+    setStreak(loadStreak());
+    setMounted(true);
+  }, []);
+
+  const dailyPrompts = useMemo(
+    () => getDailyPrompts(utcDate, track),
+    [utcDate, track]
+  );
+
+  const handleTrackChange = useCallback(
+    (nextTrack: TrackKey) => {
+      setTrack(nextTrack);
+      setPendingReveal(null);
+      const saved = loadDailySession(utcDate, nextTrack);
+      setSession(saved ?? createFreshSession(utcDate, nextTrack));
+    },
+    [utcDate]
+  );
+
+  const handleBeginTrace = () => {
+    setSession((prev) => {
+      const next: DailySessionState = {
+        ...prev,
+        status: "playing",
+      };
+      saveDailySession(next);
+      return next;
+    });
+  };
+
+  const handleRoundComplete = useCallback((record: RoundRecord) => {
+    setPendingReveal(record);
+    setSession((prev) => {
+      const nextRounds = [...prev.rounds, record];
+      const nextScore = nextRounds.reduce((sum, r) => sum + r.points, 0);
+      const next: DailySessionState = {
+        ...prev,
+        rounds: nextRounds,
+        totalScore: nextScore,
+      };
+      saveDailySession(next);
+      return next;
+    });
+  }, []);
+
+  const handleAdvanceFromReveal = useCallback(() => {
+    setPendingReveal(null);
+    setSession((prev) => {
+      const nextIndex = prev.currentRoundIndex + 1;
+      if (nextIndex >= DAILY_QUESTION_COUNT) {
+        const completed: DailySessionState = {
+          ...prev,
+          status: "completed",
+          currentRoundIndex: DAILY_QUESTION_COUNT,
+          completedAt: new Date().toISOString(),
+        };
+        saveDailySession(completed);
+        const updatedStreak = recordStreakCompletion(prev.utcDate);
+        setStreak(updatedStreak);
+        return completed;
+      }
+
+      const next: DailySessionState = {
+        ...prev,
+        status: "playing",
+        currentRoundIndex: nextIndex,
+      };
+      saveDailySession(next);
+      return next;
+    });
+  }, []);
+
+  const handleResetTrack = useCallback(() => {
+    const fresh = createFreshSession(utcDate, track);
+    saveDailySession(fresh);
+    setPendingReveal(null);
+    setSession(fresh);
+  }, [track, utcDate]);
+
+  const currentPrompt = dailyPrompts[session.currentRoundIndex];
+  const dayNumber = getDayNumber(utcDate);
+  const activeTier = pendingReveal ? pendingReveal.tier : null;
+  const completedTiers = session.rounds.map((r) => r.tier);
+
+  return (
+    <div className="min-h-screen bg-[#0D1117] bg-terminal-grid text-[#E6EDF3]">
+      <Header
+        selectedTrack={track}
+        onSelectTrack={handleTrackChange}
+        onOpenHowToPlay={() => setHowToOpen(true)}
+        disableTrackSwitch={session.status === "playing" && !pendingReveal}
+      />
+
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+        {!mounted ? (
+          <div className="rounded-xl border border-[#30363D] bg-[#161B22] p-8 font-mono text-sm text-[#8B949E]">
+            Initializing stack frame...
+          </div>
+        ) : session.status === "idle" ? (
+          /* Landing Screen (Zero-Signup Entry) */
+          <div className="mx-auto max-w-2xl">
+            <div className="rounded-2xl border border-[#30363D] bg-[#161B22] p-6 shadow-2xl sm:p-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#30363D] bg-[#0D1117] px-3 py-1 font-mono text-xs text-[#8B949E]">
+                  <Calendar className="h-3.5 w-3.5 text-[#58A6FF]" />
+                  <span>
+                    Daily Trace #{dayNumber} • {utcDate} UTC
+                  </span>
+                </span>
+                {streak.currentStreak > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F0883E]/40 bg-[#F0883E]/10 px-3 py-1 font-mono text-xs font-semibold text-[#F0883E]">
+                    <Flame className="h-3.5 w-3.5" />
+                    <span>{streak.currentStreak} day streak</span>
+                  </span>
+                )}
+              </div>
+
+              <h1 className="mt-6 text-3xl font-extrabold tracking-tight text-[#E6EDF3] sm:text-4xl">
+                Dig down the{" "}
+                <span className="root-cause-text-gradient">stack trace</span>.
+              </h1>
+              <p className="mt-3 text-base leading-relaxed text-[#8B949E]">
+                7 engineering prompts. 25 seconds each. Everyone knows{" "}
+                <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
+                  Bubble Sort
+                </code>{" "}
+                or{" "}
+                <code className="rounded bg-[#0D1117] px-1.5 py-0.5 font-mono text-xs text-[#E6EDF3]">
+                  404
+                </code>
+                — you score big by pulling the rarest valid answer before the
+                clock runs dry.
+              </p>
+
+              {/* Quick Terminal Spec Strip */}
+              <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-3">
+                  <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#58A6FF]">
+                    <Terminal className="h-3.5 w-3.5" />
+                    <span>Track</span>
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-[#E6EDF3]">
+                    {TRACK_LABELS[track]}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-3">
+                  <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#3FB950]">
+                    <Zap className="h-3.5 w-3.5" />
+                    <span>Max Score</span>
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-[#E6EDF3]">
+                    700 pts (7 × Root Cause)
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-3">
+                  <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#F0883E]">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Typo-Tolerant</span>
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-[#E6EDF3]">
+                    Exact + Fuzzy + AI Judge
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
+                <button
+                  type="button"
+                  onClick={handleBeginTrace}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#E6EDF3] px-6 py-3 font-mono text-sm font-bold text-[#0D1117] shadow-lg transition-transform hover:scale-[1.01] active:scale-[0.99]"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>
+                    {session.rounds.length > 0
+                      ? `Resume Trace (${session.rounds.length}/7)`
+                      : "Begin Trace"}
+                  </span>
+                </button>
+
+                <span className="font-mono text-xs text-[#8B949E]">
+                  No account required • Saved locally
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : session.status === "completed" ? (
+          <SummaryScreen
+            session={session}
+            streak={streak}
+            onSwitchTrack={handleTrackChange}
+            onReplayPractice={handleResetTrack}
+          />
+        ) : (
+          /* Active Gameplay Grid */
+          <div className="grid gap-6 lg:grid-cols-[1fr_290px]">
+            <div className="space-y-4">
+              {pendingReveal ? (
+                <RoundReveal
+                  round={pendingReveal}
+                  roundIndex={session.currentRoundIndex}
+                  totalRounds={DAILY_QUESTION_COUNT}
+                  onAdvance={handleAdvanceFromReveal}
+                />
+              ) : currentPrompt ? (
+                <GameBoard
+                  prompt={currentPrompt}
+                  roundIndex={session.currentRoundIndex}
+                  totalRounds={DAILY_QUESTION_COUNT}
+                  totalScore={session.totalScore}
+                  onRoundComplete={handleRoundComplete}
+                />
+              ) : null}
+
+              {/* Mini Trace Breadcrumb */}
+              {session.rounds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#30363D] bg-[#161B22] px-4 py-3">
+                  <span className="font-mono text-xs text-[#8B949E]">
+                    FRAMES:
+                  </span>
+                  {session.rounds.map((r, i) => {
+                    const meta = getTierMeta(r.tier);
+                    return (
+                      <span
+                        key={`${r.promptId}-${i}`}
+                        title={`${r.topic}: ${r.canonical ?? "Miss"} (+${r.points})`}
+                        className="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px]"
+                        style={{
+                          color: meta.color,
+                          backgroundColor: meta.bgTint,
+                          borderColor: meta.borderTint,
+                        }}
+                      >
+                        <span>#{i + 1}</span>
+                        <span>+{r.points}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              <StackMeter
+                activeTier={activeTier}
+                roundTiers={completedTiers}
+              />
+
+              <div className="rounded-xl border border-[#30363D] bg-[#161B22] p-4 font-mono text-xs text-[#8B949E]">
+                <div className="flex items-center justify-between">
+                  <span>DAY #{dayNumber}</span>
+                  <span>{TRACK_LABELS[track]}</span>
+                </div>
+                <p className="mt-2 leading-relaxed">
+                  Tip: Classic memes like{" "}
+                  <span className="text-[#D29922]">Bogosort</span> or{" "}
+                  <span className="text-[#D29922]">418</span> are trapped in{" "}
+                  <span className="text-[#D29922]">HN Bait (15 pts)</span>. Dig
+                  deeper!
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <HowToPlayModal isOpen={howToOpen} onClose={() => setHowToOpen(false)} />
+    </div>
+  );
+}
