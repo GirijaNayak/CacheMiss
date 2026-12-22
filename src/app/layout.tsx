@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "StackTrace — Daily Engineering Trivia",
+  title: "CacheMiss — Daily Rarity Trivia for Software Engineers",
   description:
-    "Give the rarest valid answer to open-ended software engineering prompts before the 25-second timer expires. Dig deeper down the production stack trace.",
+    "Common answers are hot in cache — score deeper by finding rare valid engineering answers before the 25-second timer expires.",
 };
 
 export default function RootLayout({

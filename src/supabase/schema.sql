@@ -1,4 +1,4 @@
--- StackTrace PostgreSQL Schema for Supabase
+-- CacheMiss PostgreSQL Schema for Supabase
 -- Run this in your Supabase SQL Editor if you want cloud persistence & LLM answer curation.
 
 create extension if not exists "pgcrypto";
