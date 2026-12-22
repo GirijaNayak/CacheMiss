@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, CornerDownLeft, Loader2, SkipForward, Timer } from "lucide-react";
 import type { TriviaPrompt } from "@/data/prompts";
 import { QUESTION_TIME_SECONDS, type RoundRecord } from "@/lib/daily";
-import type { ValidationResult } from "@/lib/validator";
+import { normalizeAnswer, type ValidationResult } from "@/lib/validator";
 
 interface GameBoardProps {
   prompt: TriviaPrompt;
@@ -24,10 +24,7 @@ export function GameBoard({
   const [input, setInput] = useState("");
   const [timeLeftMs, setTimeLeftMs] = useState(QUESTION_TIME_SECONDS * 1000);
   const [isValidating, setIsValidating] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    message: string;
-    isWarning?: boolean;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
   const [attemptsCount, setAttemptsCount] = useState(0);
 
@@ -35,11 +32,13 @@ export function GameBoard({
   const resolvedRef = useRef(false);
   const lastTickRef = useRef<number>(Date.now());
   const mountedAtRef = useRef<number>(Date.now());
+  const attemptedGuessesRef = useRef<Set<string>>(new Set());
 
   // Reset state whenever prompt / roundIndex changes
   useEffect(() => {
     resolvedRef.current = false;
     mountedAtRef.current = Date.now();
+    attemptedGuessesRef.current = new Set();
     setInput("");
     setTimeLeftMs(QUESTION_TIME_SECONDS * 1000);
     setIsValidating(false);
@@ -123,8 +122,19 @@ export function GameBoard({
         return;
       }
       setShakeKey((k) => k + 1);
-      setFeedback({ message: "Type an answer or press Esc to skip." });
+      setFeedback("Type an answer or press Esc to skip.");
       inputRef.current?.focus();
+      return;
+    }
+
+    const normalizedGuess = normalizeAnswer(trimmed);
+    if (normalizedGuess && attemptedGuessesRef.current.has(normalizedGuess)) {
+      setShakeKey((k) => k + 1);
+      setFeedback(`You already tried "${trimmed}" — try a different answer.`);
+      setInput("");
+      window.setTimeout(() => {
+        inputRef.current?.focus();
+      }, 10);
       return;
     }
 
@@ -161,13 +171,14 @@ export function GameBoard({
           layer: data.layer,
         });
       } else {
+        if (normalizedGuess) {
+          attemptedGuessesRef.current.add(normalizedGuess);
+        }
         setShakeKey((k) => k + 1);
-        setFeedback({
-          message:
-            data.rejectionReason ||
-            `"${trimmed}" is not recognized. Keep trying!`,
-          isWarning: Boolean(data.llmSkipped),
-        });
+        setFeedback(
+          data.rejectionReason ||
+            `"${trimmed}" isn't recognized for this prompt — try a different term.`
+        );
         setInput("");
         window.setTimeout(() => {
           inputRef.current?.focus();
@@ -175,10 +186,7 @@ export function GameBoard({
       }
     } catch {
       setShakeKey((k) => k + 1);
-      setFeedback({
-        message: "Validation request failed — try submitting again.",
-        isWarning: true,
-      });
+      setFeedback("Could not verify that guess right now — try submitting again.");
     } finally {
       setIsValidating(false);
     }
@@ -279,7 +287,10 @@ export function GameBoard({
             ref={inputRef}
             type="text"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              if (feedback) setFeedback(null);
+            }}
             placeholder="Type the rarest valid answer you know..."
             disabled={isValidating}
             autoComplete="off"
@@ -296,7 +307,7 @@ export function GameBoard({
             {isValidating ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Checking</span>
+                <span>Checking...</span>
               </>
             ) : (
               <>
@@ -308,23 +319,14 @@ export function GameBoard({
         </div>
 
         {/* Inline feedback toast (does NOT end turn) */}
-        <div className="mt-3 min-h-[38px]">
+        <div className="mt-3 min-h-[36px]">
           {feedback ? (
             <div
               role="alert"
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 font-mono text-xs"
-              style={{
-                borderColor: feedback.isWarning
-                  ? "rgba(210, 153, 34, 0.45)"
-                  : "rgba(248, 81, 73, 0.45)",
-                backgroundColor: feedback.isWarning
-                  ? "rgba(210, 153, 34, 0.1)"
-                  : "rgba(248, 81, 73, 0.1)",
-                color: feedback.isWarning ? "#D29922" : "#F85149",
-              }}
+              className="flex items-center gap-2 rounded-lg border border-[#F85149]/35 bg-[#F85149]/10 px-3 py-1.5 font-mono text-xs text-[#FF7B72]"
             >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{feedback.message}</span>
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#F85149]" />
+              <span>{feedback}</span>
             </div>
           ) : (
             <div className="flex items-center justify-between font-mono text-xs text-[#8B949E]">
