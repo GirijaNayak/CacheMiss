@@ -235,7 +235,7 @@ export function SummaryScreen({
 
             return (
               <div
-                key={round.promptId}
+                key={`${round.promptId}-${idx}`}
                 className="overflow-hidden rounded-lg border border-[#30363D] bg-[#0D1117]"
               >
                 <button

@@ -143,6 +143,39 @@ export function getDailyStorageKey(utcDate: string, track: TrackKey): string {
   return `cachemiss_daily_${utcDate}_${track}`;
 }
 
+export function sanitizeDailySession(
+  session: DailySessionState
+): DailySessionState {
+  const seen = new Set<string>();
+  const dedupedRounds: RoundRecord[] = [];
+  for (const round of session.rounds ?? []) {
+    if (!round?.promptId || seen.has(round.promptId)) continue;
+    seen.add(round.promptId);
+    dedupedRounds.push(round);
+    if (dedupedRounds.length >= DAILY_QUESTION_COUNT) break;
+  }
+
+  const totalScore = dedupedRounds.reduce((sum, r) => sum + r.points, 0);
+  const completed = dedupedRounds.length >= DAILY_QUESTION_COUNT;
+
+  return {
+    ...session,
+    rounds: dedupedRounds,
+    totalScore,
+    currentRoundIndex: completed
+      ? DAILY_QUESTION_COUNT
+      : Math.min(
+          Math.max(0, dedupedRounds.length),
+          DAILY_QUESTION_COUNT - 1
+        ),
+    status: completed
+      ? "completed"
+      : session.status === "completed"
+      ? "playing"
+      : session.status,
+  };
+}
+
 export function loadDailySession(
   utcDate: string,
   track: TrackKey
@@ -155,7 +188,11 @@ export function loadDailySession(
     if (parsed.utcDate !== utcDate || parsed.track !== track) {
       return null;
     }
-    return parsed;
+    const sanitized = sanitizeDailySession(parsed);
+    if (sanitized.rounds.length !== (parsed.rounds?.length ?? 0)) {
+      saveDailySession(sanitized);
+    }
+    return sanitized;
   } catch {
     return null;
   }
@@ -164,9 +201,10 @@ export function loadDailySession(
 export function saveDailySession(session: DailySessionState): void {
   if (typeof window === "undefined") return;
   try {
+    const clean = sanitizeDailySession(session);
     window.localStorage.setItem(
-      getDailyStorageKey(session.utcDate, session.track),
-      JSON.stringify(session)
+      getDailyStorageKey(clean.utcDate, clean.track),
+      JSON.stringify(clean)
     );
   } catch {
     // Ignore storage quota errors
