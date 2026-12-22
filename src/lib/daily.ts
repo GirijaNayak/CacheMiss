@@ -81,6 +81,14 @@ export function getDailyPrompts(
 ): TriviaPrompt[] {
   const webPrompts = PROMPTS.filter((p) => p.track === "web");
   const systemsPrompts = PROMPTS.filter((p) => p.track === "systems");
+  const generalPrompts = PROMPTS.filter((p) => p.track === "general");
+
+  if (track === "general") {
+    return seededShuffle(generalPrompts, `${utcDate}:general`).slice(
+      0,
+      DAILY_QUESTION_COUNT
+    );
+  }
 
   if (track === "web") {
     return seededShuffle(webPrompts, `${utcDate}:web`).slice(
@@ -96,7 +104,7 @@ export function getDailyPrompts(
     );
   }
 
-  // "all" / Mixed: pick a deterministic 4/3 or 3/4 blend and shuffle order
+  // "all" / SWE Mixed: strictly combines web + systems (never general)
   const dayHash = fnv1aHash(`${utcDate}:all`);
   const webCount = dayHash % 2 === 0 ? 4 : 3;
   const systemsCount = DAILY_QUESTION_COUNT - webCount;

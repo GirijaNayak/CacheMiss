@@ -5,7 +5,7 @@ create extension if not exists "pgcrypto";
 
 create table if not exists public.prompts (
   id text primary key,
-  track text not null check (track in ('web', 'systems')),
+  track text not null check (track in ('web', 'systems', 'general')),
   question text not null,
   hint text,
   created_at timestamptz not null default now()
@@ -26,7 +26,7 @@ create table if not exists public.submissions (
   id uuid primary key default gen_random_uuid(),
   prompt_id text not null,
   utc_date date not null default (now() at time zone 'utc')::date,
-  track text not null check (track in ('all', 'web', 'systems')),
+  track text not null check (track in ('all', 'web', 'systems', 'general')),
   raw_input text not null,
   canonical text,
   tier text not null check (tier in ('miss', 'common', 'hn_bait', 'uncommon', 'rare', 'deep_cut', 'root_cause')),
