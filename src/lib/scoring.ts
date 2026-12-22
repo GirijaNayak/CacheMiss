@@ -13,6 +13,8 @@ export interface TierMeta {
   key: TierKey;
   displayName: string;
   points: number;
+  addressBytes: number;
+  hexAddress: string;
   color: string;
   bgTint: string;
   borderTint: string;
@@ -27,6 +29,8 @@ export const TIER_CONFIG: Record<TierKey, TierMeta> = {
     key: "miss",
     displayName: "Syntax Error",
     points: 0,
+    addressBytes: 0,
+    hexAddress: "0x0000",
     color: "#F85149",
     bgTint: "rgba(248, 81, 73, 0.12)",
     borderTint: "rgba(248, 81, 73, 0.4)",
@@ -39,6 +43,8 @@ export const TIER_CONFIG: Record<TierKey, TierMeta> = {
     key: "common",
     displayName: "Surface / UI",
     points: 10,
+    addressBytes: 256,
+    hexAddress: "0x0100",
     color: "#8B949E",
     bgTint: "rgba(139, 148, 158, 0.12)",
     borderTint: "rgba(139, 148, 158, 0.4)",
@@ -51,6 +57,8 @@ export const TIER_CONFIG: Record<TierKey, TierMeta> = {
     key: "hn_bait",
     displayName: "HN Bait",
     points: 15,
+    addressBytes: 384,
+    hexAddress: "0x0180",
     color: "#D29922",
     bgTint: "rgba(210, 153, 34, 0.14)",
     borderTint: "rgba(210, 153, 34, 0.45)",
@@ -63,6 +71,8 @@ export const TIER_CONFIG: Record<TierKey, TierMeta> = {
     key: "uncommon",
     displayName: "Middleware",
     points: 30,
+    addressBytes: 1024,
+    hexAddress: "0x0400",
     color: "#58A6FF",
     bgTint: "rgba(88, 166, 255, 0.12)",
     borderTint: "rgba(88, 166, 255, 0.4)",
@@ -75,6 +85,8 @@ export const TIER_CONFIG: Record<TierKey, TierMeta> = {
     key: "rare",
     displayName: "Kernel",
     points: 60,
+    addressBytes: 2048,
+    hexAddress: "0x0800",
     color: "#3FB950",
     bgTint: "rgba(63, 185, 80, 0.12)",
     borderTint: "rgba(63, 185, 80, 0.4)",
@@ -87,6 +99,8 @@ export const TIER_CONFIG: Record<TierKey, TierMeta> = {
     key: "deep_cut",
     displayName: "Assembly",
     points: 85,
+    addressBytes: 3072,
+    hexAddress: "0x0C00",
     color: "#A371F7",
     bgTint: "rgba(163, 113, 247, 0.14)",
     borderTint: "rgba(163, 113, 247, 0.45)",
@@ -99,6 +113,8 @@ export const TIER_CONFIG: Record<TierKey, TierMeta> = {
     key: "root_cause",
     displayName: "Root Cause",
     points: 100,
+    addressBytes: 4096,
+    hexAddress: "0x1000",
     color: "#FF7B72",
     bgTint: "rgba(240, 136, 62, 0.16)",
     borderTint: "rgba(240, 136, 62, 0.5)",
@@ -125,6 +141,29 @@ export const ALL_TIERS_WITH_MISS: TierMeta[] = [
 
 export function getTierMeta(tier: TierKey): TierMeta {
   return TIER_CONFIG[tier] ?? TIER_CONFIG.miss;
+}
+
+export function formatHexAddress(bytes: number): string {
+  const clamped = Math.max(0, Math.min(0xffff, Math.round(bytes)));
+  return `0x${clamped.toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+export function formatStackBytes(bytes: number): string {
+  const safe = Math.max(0, Math.round(bytes));
+  if (safe >= 1024) {
+    return `${(safe / 1024).toFixed(1)} KB`;
+  }
+  return `${safe.toLocaleString()} B`;
+}
+
+export function getTotalStackBytes(tiers: TierKey[]): number {
+  return tiers.reduce((sum, t) => sum + getTierMeta(t).addressBytes, 0);
+}
+
+export function getMaxHexAddress(tiers: TierKey[]): string {
+  if (tiers.length === 0) return "0x0000";
+  const maxBytes = Math.max(...tiers.map((t) => getTierMeta(t).addressBytes));
+  return formatHexAddress(maxBytes);
 }
 
 export interface DepthRank {
