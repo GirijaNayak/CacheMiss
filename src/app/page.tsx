@@ -113,11 +113,14 @@ export default function HomePage() {
   };
 
   const handleRoundComplete = useCallback((record: RoundRecord) => {
-    setPendingReveal(record);
-    setDiveTier(record.tier === "miss" ? "miss" : "common");
-    setIsDiving(record.tier !== "miss");
     setSession((prev) => {
-      const nextRounds = [...prev.rounds, record];
+      if (
+        prev.rounds.some((r) => r.promptId === record.promptId) ||
+        prev.rounds.length >= DAILY_QUESTION_COUNT
+      ) {
+        return prev;
+      }
+      const nextRounds = [...prev.rounds, record].slice(0, DAILY_QUESTION_COUNT);
       const nextScore = nextRounds.reduce((sum, r) => sum + r.points, 0);
       const next: DailySessionState = {
         ...prev,
@@ -127,6 +130,9 @@ export default function HomePage() {
       saveDailySession(next);
       return next;
     });
+    setPendingReveal(record);
+    setDiveTier(record.tier === "miss" ? "miss" : null);
+    setIsDiving(record.tier !== "miss");
   }, []);
 
   const handleDiveUpdate = useCallback(
@@ -142,13 +148,13 @@ export default function HomePage() {
     setDiveTier(null);
     setIsDiving(false);
     setSession((prev) => {
-      const nextIndex = prev.currentRoundIndex + 1;
+      const nextIndex = Math.min(prev.rounds.length, DAILY_QUESTION_COUNT);
       if (nextIndex >= DAILY_QUESTION_COUNT) {
         const completed: DailySessionState = {
           ...prev,
           status: "completed",
           currentRoundIndex: DAILY_QUESTION_COUNT,
-          completedAt: new Date().toISOString(),
+          completedAt: prev.completedAt ?? new Date().toISOString(),
         };
         saveDailySession(completed);
         const updatedStreak = recordStreakCompletion(prev.utcDate);

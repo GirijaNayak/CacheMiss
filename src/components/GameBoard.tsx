@@ -29,14 +29,17 @@ export function GameBoard({
   const [attemptsCount, setAttemptsCount] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const resolvedRef = useRef(false);
+  const hasCompletedRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const lastTickRef = useRef<number>(Date.now());
   const mountedAtRef = useRef<number>(Date.now());
   const attemptedGuessesRef = useRef<Set<string>>(new Set());
 
   // Reset state whenever prompt / roundIndex changes
   useEffect(() => {
-    resolvedRef.current = false;
+    hasCompletedRef.current = false;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
     mountedAtRef.current = Date.now();
     attemptedGuessesRef.current = new Set();
     setInput("");
@@ -49,13 +52,19 @@ export function GameBoard({
     const focusId = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 30);
-    return () => window.clearTimeout(focusId);
+    return () => {
+      window.clearTimeout(focusId);
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
   }, [prompt.id, roundIndex]);
 
   const finishAsMiss = useCallback(
     (reason: "skipped" | "timeout") => {
-      if (resolvedRef.current) return;
-      resolvedRef.current = true;
+      if (hasCompletedRef.current) return;
+      hasCompletedRef.current = true;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
       onRoundComplete({
         promptId: prompt.id,
         topic: prompt.topic,
@@ -81,7 +90,7 @@ export function GameBoard({
   useEffect(() => {
     lastTickRef.current = Date.now();
     const interval = window.setInterval(() => {
-      if (resolvedRef.current) return;
+      if (hasCompletedRef.current) return;
       const now = Date.now();
       const delta = now - lastTickRef.current;
       lastTickRef.current = now;
@@ -90,7 +99,7 @@ export function GameBoard({
 
       setTimeLeftMs((prev) => {
         const next = Math.max(0, prev - delta);
-        if (next === 0 && !resolvedRef.current) {
+        if (next === 0 && !hasCompletedRef.current) {
           window.setTimeout(() => finishAsMiss("timeout"), 0);
         }
         return next;
@@ -103,7 +112,7 @@ export function GameBoard({
   // Global Escape key listener to skip round
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !resolvedRef.current && !isValidating) {
+      if (e.key === "Escape" && !hasCompletedRef.current && !isValidating) {
         e.preventDefault();
         finishAsMiss("skipped");
       }
@@ -114,7 +123,7 @@ export function GameBoard({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (resolvedRef.current || isValidating) return;
+    if (hasCompletedRef.current || isValidating) return;
 
     const trimmed = input.trim();
     if (!trimmed) {
@@ -142,10 +151,14 @@ export function GameBoard({
     setFeedback(null);
     setAttemptsCount((c) => c + 1);
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const res = await fetch("/api/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           promptId: prompt.id,
           rawInput: trimmed,
@@ -154,10 +167,10 @@ export function GameBoard({
 
       const data = (await res.json()) as ValidationResult;
 
-      if (resolvedRef.current) return;
+      if (hasCompletedRef.current || controller.signal.aborted) return;
 
       if (data.isValid && data.tier && data.canonical) {
-        resolvedRef.current = true;
+        hasCompletedRef.current = true;
         onRoundComplete({
           promptId: prompt.id,
           topic: prompt.topic,
@@ -184,10 +197,19 @@ export function GameBoard({
           inputRef.current?.focus();
         }, 10);
       }
-    } catch {
+    } catch (err) {
+      if (
+        hasCompletedRef.current ||
+        (err instanceof DOMException && err.name === "AbortError")
+      ) {
+        return;
+      }
       setShakeKey((k) => k + 1);
       setFeedback("Could not verify that guess right now — try submitting again.");
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setIsValidating(false);
     }
   };
