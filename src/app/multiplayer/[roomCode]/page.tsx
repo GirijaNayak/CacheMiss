@@ -94,10 +94,10 @@ export default function MultiplayerRoomPage({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const savedName =
-      window.sessionStorage.getItem("stacktrace_mp_name") ||
+      window.sessionStorage.getItem("cachemiss_mp_name") ||
       `Dev_${playerId.slice(-4)}`;
     const hostFlag =
-      window.sessionStorage.getItem(`stacktrace_mp_host_${roomCode}`) === "1";
+      window.sessionStorage.getItem(`cachemiss_mp_host_${roomCode}`) === "1";
     setPlayerName(savedName);
     setIsHost(hostFlag);
 
@@ -170,7 +170,7 @@ export default function MultiplayerRoomPage({
         if (status === "SUBSCRIBED") {
           const savedName =
             typeof window !== "undefined"
-              ? window.sessionStorage.getItem("stacktrace_mp_name") || playerName
+              ? window.sessionStorage.getItem("cachemiss_mp_name") || playerName
               : playerName;
           await channel.track({ id: playerId, name: savedName });
         }

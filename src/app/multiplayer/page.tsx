@@ -46,8 +46,8 @@ export default function MultiplayerLobbyPage() {
     }
     const code = generateRoomCode();
     if (typeof window !== "undefined") {
-      window.sessionStorage.setItem("stacktrace_mp_name", cleanName);
-      window.sessionStorage.setItem(`stacktrace_mp_host_${code}`, "1");
+      window.sessionStorage.setItem("cachemiss_mp_name", cleanName);
+      window.sessionStorage.setItem(`cachemiss_mp_host_${code}`, "1");
     }
     router.push(`/multiplayer/${code}`);
   };
@@ -67,7 +67,7 @@ export default function MultiplayerLobbyPage() {
     }
 
     if (typeof window !== "undefined") {
-      window.sessionStorage.setItem("stacktrace_mp_name", cleanName);
+      window.sessionStorage.setItem("cachemiss_mp_name", cleanName);
     }
     router.push(`/multiplayer/${cleanCode}`);
   };
