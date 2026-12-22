@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Supabase Realtime](https://img.shields.io/badge/Supabase-Realtime-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
-[![Gemini 2.5 Flash](https://img.shields.io/badge/Gemini_2.5-Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
+[![Gemini 3.5 Flash-Lite](https://img.shields.io/badge/Gemini_3.5-Flash--Lite-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![MIT License](https://img.shields.io/badge/License-MIT-F0883E?style=for-the-badge)](#roadmap--license)
 
 <p>
@@ -26,12 +26,12 @@
 
 ## Overview
 
-**CacheMiss** is a timed engineering trivia engine built on Next.js 15 App Router. Players answer 7 deterministically selected prompts per UTC day under a 25-second frame clock, scoring progressively higher as they move from surface-level answers to rare systems knowledge. The entire solo experience and local multiplayer practice mode run with zero external configuration, while optional Supabase and Gemini 2.5 Flash integrations unlock live multiplayer rooms and LLM-assisted answer judging.
+**CacheMiss** is a timed engineering trivia engine built on Next.js 15 App Router. Players answer 7 deterministically selected prompts per UTC day under a 25-second frame clock, scoring progressively higher as they move from surface-level answers to rare systems knowledge. The entire solo experience and local multiplayer practice mode run with zero external configuration, while optional Supabase and Gemini 3.5 Flash-Lite integrations unlock live multiplayer rooms and LLM-assisted answer judging.
 
 | Capability | Implementation |
 | :--- | :--- |
 | **Daily Run Engine** | Deterministic UTC-seeded prompt selection (`YYYY-MM-DD`) across four tracks (`All SWE`, `Web & Frontend`, `Systems & Infra`, and `General CS` for beginner-friendly CS & everyday tech), 25-second per-frame timer, and `localStorage` streak persistence. |
-| **3-Layer Validation Pipeline** | Sub-20ms local exact/alias lookup and `fastest-levenshtein` fuzzy matching in front of an optional `gemini-2.5-flash` structured JSON judge at `POST /api/validate`. |
+| **3-Layer Validation Pipeline** | Sub-20ms local exact/alias lookup and `fastest-levenshtein` fuzzy matching in front of an optional `gemini-3.5-flash-lite` structured JSON judge at `POST /api/validate`. |
 | **Merge Conflict Multiplayer** | 4-character private rooms (`/multiplayer/[roomCode]`) over Supabase Realtime Presence and Broadcast with selectable `SWE` or `General CS` decks, 15-second turn clock, 3 lives per player, duplicate rejection, and an offline `+ Practice Bot` fallback. |
 | **Zero-Signup Architecture** | Instant entry with keyboard-first input (`Enter` submits/advances, `Esc` skips), spoiler-free share grid generation, and expandable post-game *Deep Cuts* technical explanations. |
 
@@ -50,7 +50,7 @@ flowchart TD
     E -- "Yes" --> F["Return ValidResult (layer: 2, matchedViaFuzzy: true)"]
     E -- "No" --> G{"GEMINI_API_KEY configured?"}
     G -- "No" --> H["Graceful Fallback: isValid: false, layer: none, llmSkipped: true"]
-    G -- "Yes" --> I["Layer 3: gemini-2.5-flash strict JSON evaluation"]
+    G -- "Yes" --> I["Layer 3: gemini-3.5-flash-lite strict JSON evaluation"]
     I -- "is_valid: true" --> J["Assign tier: root_cause (100 pts)"]
     J --> K{"Supabase configured?"}
     K -- "Yes" --> L["Insert into pending_answers & submissions"]
@@ -158,7 +158,7 @@ Validates a player's answer against a prompt from [`src/data/prompts.ts`](src/da
   "tier": null,
   "points": 0,
   "explanation": null,
-  "rejectionReason": "\"Flashsort\" wasn't in our curated list (AI fallback skipped — GEMINI_API_KEY not set).",
+  "rejectionReason": "\"Flashsort\" isn't recognized for this prompt — try a different term.",
   "llmSkipped": true
 }
 ```
@@ -178,7 +178,7 @@ CacheMiss isolates external dependencies behind null-safe guards in [`src/lib/su
 | Feature | Zero-Config Local Mode (`npm run dev`) | Full Cloud Mode (Supabase + Gemini) |
 | :--- | :--- | :--- |
 | **Solo Daily Run** | Full 21-prompt dataset (7 Web, 7 Systems, 7 General CS) in [`src/data/prompts.ts`](src/data/prompts.ts); progress persisted to `localStorage` | Identical client UX with server-side `submissions` logging |
-| **Answer Validation** | Layer 1 exact/alias + Layer 2 `fastest-levenshtein` (`llmSkipped: true` on miss) | Layers 1 & 2 plus Layer 3 `gemini-2.5-flash` structured JSON judging |
+| **Answer Validation** | Layer 1 exact/alias + Layer 2 `fastest-levenshtein` (`llmSkipped: true` on miss) | Layers 1 & 2 plus Layer 3 `gemini-3.5-flash-lite` structured JSON judging |
 | **Novel Answer Logging** | Skipped cleanly without errors | Accepted Layer 3 answers queued in `pending_answers` (`status = 'pending'`) |
 | **Merge Conflict Multiplayer** | Inspectable lobby & room UI with local `+ Practice Bot` opponent | Live 2–8 player rooms via Supabase Realtime Presence & Broadcast (`room:<CODE>`) |
 
@@ -341,7 +341,7 @@ npm run lint && npm run build
 
 - [x] Deterministic UTC Daily Run engine across `All SWE`, `Web`, `Systems`, and `General CS` tracks
 - [x] 21 curated prompts (7 Web, 7 Systems, 7 General CS) with 30+ tiered answers and explanations each
-- [x] 3-layer validation pipeline (`Exact/Alias` -> `fastest-levenshtein` -> `gemini-2.5-flash`)
+- [x] 3-layer validation pipeline (`Exact/Alias` -> `fastest-levenshtein` -> `gemini-3.5-flash-lite`)
 - [x] Real-time Merge Conflict multiplayer via Supabase Realtime + offline `+ Practice Bot`
 - [ ] Dynamic rarity tier recalibration driven by aggregated `submissions` frequency
 - [ ] Daily global percentile histograms and track leaderboards
