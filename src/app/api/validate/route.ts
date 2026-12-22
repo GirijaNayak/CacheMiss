@@ -17,6 +17,22 @@ interface GeminiJudgeResponse {
   rejection_reason: string;
 }
 
+let warnedMissingGeminiKey = false;
+
+function buildCleanMissMessage(rawInput: string): string {
+  const clean = rawInput.trim();
+  const variants = [
+    `"${clean}" isn't recognized for this prompt — try a different term.`,
+    `No match for "${clean}". Be more specific or try another angle.`,
+    `Miss — "${clean}" didn't hit our answer list for this frame.`,
+  ];
+  let hash = 0;
+  for (let i = 0; i < clean.length; i++) {
+    hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
+  }
+  return variants[hash % variants.length];
+}
+
 async function logSubmissionToSupabase(params: {
   promptId: string;
   rawInput: string;
@@ -95,13 +111,19 @@ export async function POST(request: Request) {
       return NextResponse.json(localResult);
     }
 
-    // Layer 3: Gemini 2.5 Flash fallback judge
+    // Layer 3: Gemini 3.5 Flash-Lite fallback judge
     const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
     if (!geminiApiKey) {
+      if (process.env.NODE_ENV === "development" && !warnedMissingGeminiKey) {
+        warnedMissingGeminiKey = true;
+        console.warn(
+          "[CacheMiss] GEMINI_API_KEY not configured — skipping Layer 3 validation."
+        );
+      }
       const skippedResult: ValidationResult = {
         ...localResult,
         llmSkipped: true,
-        rejectionReason: `"${rawInput}" wasn't in our curated list (AI fallback skipped — GEMINI_API_KEY not set).`,
+        rejectionReason: buildCleanMissMessage(rawInput),
       };
       return NextResponse.json(skippedResult);
     }
@@ -126,17 +148,16 @@ export async function POST(request: Request) {
         "Return strict JSON matching:",
         '{ "is_valid": boolean, "canonical_name": string, "explanation": string, "rejection_reason": string }',
         "- If valid, canonical_name should be the clean standard technical name, explanation should be 1 crisp technical sentence, and rejection_reason should be empty string.",
-        "- If invalid, canonical_name and explanation should be empty strings, and rejection_reason should be 1 concise specific sentence explaining why.",
+        "- If invalid, canonical_name and explanation should be empty strings, and rejection_reason should be 1 concise, friendly sentence tailored to the prompt explaining why (e.g., calling out broad categories like 'RDBMS' instead of a specific DBMS, or wrong HTTP code class).",
       ]
         .filter(Boolean)
         .join("\n");
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3.5-flash-lite",
         contents: judgePrompt,
         config: {
           responseMimeType: "application/json",
-          temperature: 0.1,
         },
       });
 
@@ -145,7 +166,7 @@ export async function POST(request: Request) {
         return NextResponse.json({
           ...localResult,
           llmSkipped: true,
-          rejectionReason: `"${rawInput}" could not be verified. Try another answer.`,
+          rejectionReason: buildCleanMissMessage(rawInput),
         } satisfies ValidationResult);
       }
 
@@ -188,7 +209,7 @@ export async function POST(request: Request) {
         explanation: null,
         rejectionReason:
           parsed.rejection_reason?.trim() ||
-          `"${rawInput}" is not a valid answer for this prompt.`,
+          buildCleanMissMessage(rawInput),
         llmSkipped: false,
       };
       return NextResponse.json(rejected);
@@ -196,7 +217,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         ...localResult,
         llmSkipped: true,
-        rejectionReason: `"${rawInput}" not recognized locally (AI judge temporarily unavailable).`,
+        rejectionReason: buildCleanMissMessage(rawInput),
       } satisfies ValidationResult);
     }
   } catch {
