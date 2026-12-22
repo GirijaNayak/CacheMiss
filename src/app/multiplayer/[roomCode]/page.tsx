@@ -21,7 +21,9 @@ import {
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Header } from "@/components/Header";
 import { HowToPlayModal } from "@/components/HowToPlayModal";
+import { StackWorldCanvas } from "@/components/StackWorldCanvas";
 import { PROMPTS } from "@/data/prompts";
+import { playErrorBuzz, playLockChime } from "@/lib/sound";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import type { ValidationResult } from "@/lib/validator";
 
@@ -97,7 +99,6 @@ export default function MultiplayerRoomPage({
   const gameStateRef = useRef(gameState);
   gameStateRef.current = gameState;
 
-  // Read player name, host flag, and deck preference from sessionStorage / query
   useEffect(() => {
     if (typeof window === "undefined") return;
     const savedName =
@@ -134,7 +135,6 @@ export default function MultiplayerRoomPage({
     }
   }, []);
 
-  // Connect to Supabase Realtime channel room:<ROOMCODE>
   useEffect(() => {
     const client = getSupabaseClient();
     if (!client) return;
@@ -196,7 +196,6 @@ export default function MultiplayerRoomPage({
     };
   }, [playerId, playerName, roomCode]);
 
-  // Smooth tick for turn countdown
   useEffect(() => {
     if (gameState.phase !== "playing") return;
     const id = window.setInterval(() => {
@@ -224,7 +223,6 @@ export default function MultiplayerRoomPage({
   const isMyTurn =
     gameState.phase === "playing" && activePlayer?.id === playerId;
 
-  // Focus input when it becomes my turn
   useEffect(() => {
     if (isMyTurn) {
       setFeedback(null);
@@ -249,6 +247,7 @@ export default function MultiplayerRoomPage({
     const timedOutPlayer = prev.players[prev.activePlayerIndex];
     if (!timedOutPlayer) return;
 
+    playErrorBuzz();
     const updatedPlayers = prev.players.map((p, idx) =>
       idx === prev.activePlayerIndex
         ? { ...p, lives: Math.max(0, p.lives - 1) }
@@ -283,7 +282,6 @@ export default function MultiplayerRoomPage({
     });
   }, [broadcastState, getNextAliveIndex]);
 
-  // Trigger timeout when active player's clock hits 0 (host or active client drives it)
   useEffect(() => {
     if (gameState.phase !== "playing" || !gameState.turnDeadlineMs) return;
     if (nowMs >= gameState.turnDeadlineMs) {
@@ -300,7 +298,6 @@ export default function MultiplayerRoomPage({
     nowMs,
   ]);
 
-  // Local Practice Bot turn simulator when bot is active
   useEffect(() => {
     if (gameState.phase !== "playing") return;
     if (!activePlayer?.isBot) return;
@@ -324,8 +321,10 @@ export default function MultiplayerRoomPage({
         return;
       }
 
-      const pick = candidates[Math.floor(Math.random() * Math.min(8, candidates.length))];
+      const pick =
+        candidates[Math.floor(Math.random() * Math.min(8, candidates.length))];
       const nextIdx = getNextAliveIndex(prev.players, prev.activePlayerIndex);
+      playLockChime("common");
       broadcastState({
         ...prev,
         activePlayerIndex: nextIdx,
@@ -393,6 +392,7 @@ export default function MultiplayerRoomPage({
     if (!trimmed) {
       setShakeKey((k) => k + 1);
       setFeedback("Type an answer before submitting.");
+      playErrorBuzz();
       return;
     }
 
@@ -415,6 +415,7 @@ export default function MultiplayerRoomPage({
         setFeedback(
           data.rejectionReason || `"${trimmed}" is not valid for this prompt.`
         );
+        playErrorBuzz();
         setInput("");
         return;
       }
@@ -427,6 +428,7 @@ export default function MultiplayerRoomPage({
         setFeedback(
           `Merge conflict! "${data.canonical}" was already claimed this round.`
         );
+        playErrorBuzz();
         setInput("");
         return;
       }
@@ -434,6 +436,7 @@ export default function MultiplayerRoomPage({
       const prev = gameStateRef.current;
       const nextIdx = getNextAliveIndex(prev.players, prev.activePlayerIndex);
       setInput("");
+      playLockChime("uncommon");
       broadcastState({
         ...prev,
         activePlayerIndex: nextIdx,
@@ -447,6 +450,7 @@ export default function MultiplayerRoomPage({
     } catch {
       setShakeKey((k) => k + 1);
       setFeedback("Validation failed. Try again.");
+      playErrorBuzz();
     } finally {
       setIsValidating(false);
     }
@@ -469,339 +473,350 @@ export default function MultiplayerRoomPage({
   const timerPercent = Math.min(100, (timeRemainingSec / TURN_SECONDS) * 100);
   const timerColor =
     timeRemainingSec < 4
-      ? "#F85149"
+      ? "#EF4444"
       : timeRemainingSec < 8
-      ? "#D29922"
-      : "#3FB950";
+      ? "#F59E0B"
+      : "#22C55E";
 
   return (
-    <div className="min-h-screen bg-[#0D1117] bg-terminal-grid text-[#E6EDF3]">
-      <Header onOpenHowToPlay={() => setHowToOpen(true)} />
+    <div className="relative min-h-screen overflow-x-hidden text-[#E6EDF3]">
+      <StackWorldCanvas cameraDepthMeters={560} mode="dimmed" />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        {!isSupabaseConfigured && (
-          <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#D29922]/50 bg-[#D29922]/10 p-3.5 text-xs">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D29922]" />
-            <span className="text-[#8B949E]">
-              <strong className="font-mono text-[#D29922]">
-                Local Room Preview:
-              </strong>{" "}
-              Configure{" "}
-              <code className="rounded bg-[#0D1117] px-1 py-0.5 font-mono text-[#E6EDF3]">
-                NEXT_PUBLIC_SUPABASE_URL
-              </code>{" "}
-              &amp;{" "}
-              <code className="rounded bg-[#0D1117] px-1 py-0.5 font-mono text-[#E6EDF3]">
-                NEXT_PUBLIC_SUPABASE_ANON_KEY
-              </code>{" "}
-              for live cross-browser players, or click{" "}
-              <strong className="text-[#E6EDF3]">+ Practice Bot</strong> below
-              to test Merge Conflict locally.
-            </span>
-          </div>
-        )}
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <Header onOpenHowToPlay={() => setHowToOpen(true)} />
 
-        {/* Room Header Bar */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#30363D] bg-[#161B22] px-5 py-4">
-          <div className="flex items-center gap-3">
-            <Swords className="h-5 w-5 text-[#58A6FF]" />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-bold text-[#E6EDF3]">
-                  Room {roomCode}
-                </span>
-                <span
-                  className="rounded px-2 py-0.5 font-mono text-[10px] font-semibold uppercase"
-                  style={{
-                    color:
-                      gameState.deck === "general" ? "#3FB950" : "#58A6FF",
-                    backgroundColor:
-                      gameState.deck === "general"
-                        ? "rgba(63, 185, 80, 0.12)"
-                        : "rgba(88, 166, 255, 0.12)",
-                  }}
-                >
-                  {gameState.deck === "general" ? "General CS Deck" : "SWE Deck"}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#30363D] bg-[#0D1117] px-2 py-0.5 font-mono text-[11px] text-[#8B949E] hover:text-[#E6EDF3]"
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="h-3 w-3 text-[#3FB950]" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3 w-3" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              <p className="font-mono text-xs text-[#8B949E]">
-                {gameState.lastEvent}
-              </p>
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+          {!isSupabaseConfigured && (
+            <div className="pixel-panel mb-5 flex items-start gap-3 border-[#F59E0B]/60 bg-[#1c1406]/90 p-3.5 text-xs backdrop-blur-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
+              <span className="font-mono text-[#94A3B8]">
+                <strong className="font-pixel text-[10px] text-[#F59E0B]">
+                  LOCAL ROOM PREVIEW:
+                </strong>{" "}
+                Configure{" "}
+                <code className="rounded-[2px] bg-[#070b14] px-1 py-0.5 text-[#E6EDF3]">
+                  NEXT_PUBLIC_SUPABASE_URL
+                </code>{" "}
+                &amp;{" "}
+                <code className="rounded-[2px] bg-[#070b14] px-1 py-0.5 text-[#E6EDF3]">
+                  NEXT_PUBLIC_SUPABASE_ANON_KEY
+                </code>{" "}
+                for live cross-browser players, or click{" "}
+                <strong className="text-[#E6EDF3]">+ PRACTICE BOT</strong> below
+                to test Merge Conflict locally.
+              </span>
             </div>
-          </div>
+          )}
 
-          <Link
-            href="/multiplayer"
-            className="rounded-lg border border-[#30363D] bg-[#0D1117] px-3 py-1.5 font-mono text-xs text-[#8B949E] hover:text-[#E6EDF3]"
-          >
-            Leave Room
-          </Link>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
-          {/* Main Arena */}
-          <div className="rounded-xl border border-[#30363D] bg-[#161B22] p-6 shadow-xl">
-            {gameState.phase === "waiting" ? (
-              <div className="space-y-5">
-                <div>
-                  <h2 className="font-mono text-lg font-bold text-[#E6EDF3]">
-                    Waiting Room ({gameState.players.length}/8 Players)
-                  </h2>
-                  <p className="mt-1 text-sm text-[#8B949E]">
-                    Share code{" "}
-                    <strong className="font-mono text-[#E6EDF3]">
-                      {roomCode}
-                    </strong>{" "}
-                    with teammates, or add a local bot to test the turn loop.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleStartGame}
-                    disabled={gameState.players.length < 2}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#E6EDF3] px-5 py-2.5 font-mono text-xs font-bold text-[#0D1117] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    <span>
-                      Start Match{" "}
-                      {gameState.players.length < 2 ? "(Need 2+ Players)" : ""}
-                    </span>
-                  </button>
-
-                  {!isSupabaseConfigured && (
-                    <button
-                      type="button"
-                      onClick={handleAddBot}
-                      disabled={gameState.players.length >= 8}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#30363D] bg-[#0D1117] px-4 py-2.5 font-mono text-xs font-semibold text-[#58A6FF] hover:border-[#58A6FF]/60"
-                    >
-                      <Bot className="h-4 w-4" />
-                      <span>+ Practice Bot</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : gameState.phase === "finished" ? (
-              <div className="space-y-5 text-center py-4">
-                <Crown className="mx-auto h-10 w-10 text-[#F0883E]" />
-                <div>
-                  <p className="font-mono text-xs uppercase tracking-wider text-[#8B949E]">
-                    {gameState.deck === "general"
-                      ? "Last Player Standing"
-                      : "Last Engineer Standing"}
-                  </p>
-                  <h2 className="mt-1 font-mono text-3xl font-extrabold text-[#E6EDF3]">
-                    {gameState.winnerName} Wins!
-                  </h2>
-                </div>
-                <div className="flex justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleStartGame}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#E6EDF3] px-5 py-2.5 font-mono text-xs font-bold text-[#0D1117]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>Rematch</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* Active Playing State */
-              <div className="space-y-5">
-                <div className="flex items-center justify-between font-mono text-xs">
-                  <span className="text-[#8B949E]">
-                    ACTIVE TURN:{" "}
-                    <strong className="text-[#58A6FF]">
-                      {activePlayer?.name}
-                      {isMyTurn ? " (YOU)" : ""}
-                    </strong>
+          {/* Room Header Bar */}
+          <div className="pixel-panel-lg mb-6 flex flex-wrap items-center justify-between gap-4 bg-[#0a101d]/92 px-5 py-4 backdrop-blur-md">
+            <div className="flex items-center gap-3">
+              <Swords className="h-5 w-5 text-[#38BDF8]" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-pixel text-sm font-bold text-[#E6EDF3]">
+                    ROOM {roomCode}
                   </span>
                   <span
-                    className="inline-flex items-center gap-1 font-bold tabular-nums"
-                    style={{ color: timerColor }}
-                  >
-                    <Timer className="h-3.5 w-3.5" />
-                    {timeRemainingSec.toFixed(1)}s
-                  </span>
-                </div>
-
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#0D1117]">
-                  <div
-                    className="h-full transition-[background-color] duration-150"
+                    className="rounded-[2px] border px-2 py-0.5 font-pixel text-[10px] font-bold uppercase"
                     style={{
-                      width: `${timerPercent}%`,
-                      backgroundColor: timerColor,
+                      color:
+                        gameState.deck === "general" ? "#22C55E" : "#38BDF8",
+                      backgroundColor:
+                        gameState.deck === "general"
+                          ? "rgba(34, 197, 94, 0.14)"
+                          : "rgba(56, 189, 248, 0.14)",
+                      borderColor:
+                        gameState.deck === "general" ? "#22C55E" : "#38BDF8",
                     }}
-                  />
-                </div>
-
-                <div>
-                  <h2 className="text-2xl font-bold text-[#E6EDF3]">
-                    {currentPrompt.question}
-                  </h2>
-                  {currentPrompt.hint && (
-                    <p className="mt-1 font-mono text-xs text-[#8B949E]">
-                      Constraint: {currentPrompt.hint}
-                    </p>
-                  )}
-                </div>
-
-                <form onSubmit={handleSubmitTurn}>
-                  <div
-                    key={shakeKey}
-                    className={`flex items-center gap-2 rounded-lg border bg-[#0D1117] px-3.5 py-2.5 ${
-                      shakeKey > 0
-                        ? "animate-shake border-[#F85149]"
-                        : isMyTurn
-                        ? "border-[#58A6FF]"
-                        : "border-[#30363D] opacity-60"
-                    }`}
                   >
-                    <span className="font-mono text-sm font-bold text-[#F0883E]">
-                      $
-                    </span>
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      disabled={!isMyTurn || isValidating}
-                      placeholder={
-                        isMyTurn
-                          ? "Enter a unique valid answer..."
-                          : `Waiting for ${activePlayer?.name}...`
-                      }
-                      className="w-full bg-transparent font-mono text-sm text-[#E6EDF3] placeholder-[#8B949E]/60 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!isMyTurn || isValidating}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#E6EDF3] px-3 py-1.5 font-mono text-xs font-semibold text-[#0D1117] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {isValidating ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <>
-                          <span>Lock</span>
-                          <CornerDownLeft className="h-3 w-3" />
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  {feedback && (
-                    <p className="mt-2 font-mono text-xs text-[#F85149]">
-                      {feedback}
-                    </p>
-                  )}
-                </form>
-
-                {/* Used Answers Chips */}
-                <div className="border-t border-[#30363D] pt-4">
-                  <p className="mb-2 font-mono text-[11px] uppercase tracking-wider text-[#8B949E]">
-                    Claimed This Round ({gameState.usedAnswers.length})
-                  </p>
-                  {gameState.usedAnswers.length === 0 ? (
-                    <p className="font-mono text-xs text-[#8B949E]/70">
-                      No answers locked yet — first move is yours.
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {gameState.usedAnswers.map((u) => (
-                        <span
-                          key={u.canonical}
-                          className="rounded-md border border-[#30363D] bg-[#0D1117] px-2.5 py-1 font-mono text-xs text-[#E6EDF3]"
-                        >
-                          {u.canonical}{" "}
-                          <span className="text-[#8B949E]">
-                            ({u.playerName})
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                    {gameState.deck === "general"
+                      ? "GENERAL CS DECK"
+                      : "SWE DECK"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="pixel-btn inline-flex cursor-pointer items-center gap-1 bg-[#11192c] px-2 py-0.5 font-pixel text-[10px] text-[#94A3B8] hover:text-[#E6EDF3]"
+                  >
+                    {copiedCode ? (
+                      <>
+                        <Check className="h-3 w-3 text-[#22C55E]" />
+                        <span>COPIED</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>COPY</span>
+                      </>
+                    )}
+                  </button>
                 </div>
+                <p className="mt-1 font-mono text-xs text-[#94A3B8]">
+                  {gameState.lastEvent}
+                </p>
               </div>
-            )}
+            </div>
+
+            <Link
+              href="/multiplayer"
+              className="pixel-btn bg-[#11192c] px-3 py-1.5 font-pixel text-[10px] font-bold text-[#94A3B8] hover:text-[#E6EDF3]"
+            >
+              LEAVE ROOM
+            </Link>
           </div>
 
-          {/* Players Sidebar */}
-          <aside className="rounded-xl border border-[#30363D] bg-[#161B22] p-4">
-            <div className="mb-3 flex items-center justify-between border-b border-[#30363D] pb-2.5">
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#8B949E]">
-                <Users className="h-3.5 w-3.5" />
-                <span>Roster</span>
-              </span>
-              <span className="font-mono text-xs text-[#8B949E]">
-                {gameState.players.length}/8
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              {gameState.players.map((player, idx) => {
-                const isTurn =
-                  gameState.phase === "playing" &&
-                  idx === gameState.activePlayerIndex;
-                const eliminated = player.lives <= 0;
-
-                return (
-                  <div
-                    key={player.id}
-                    className={`flex items-center justify-between rounded-lg border px-3 py-2.5 ${
-                      eliminated
-                        ? "border-[#30363D]/50 bg-[#0D1117]/40 opacity-50"
-                        : isTurn
-                        ? "border-[#58A6FF] bg-[#58A6FF]/10"
-                        : "border-[#30363D] bg-[#0D1117]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      {player.isBot && (
-                        <Bot className="h-3.5 w-3.5 text-[#8B949E]" />
-                      )}
-                      <span className="font-mono text-xs font-semibold text-[#E6EDF3]">
-                        {player.name}
-                        {player.id === playerId ? " (you)" : ""}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      {Array.from({ length: STARTING_LIVES }).map((_, i) => (
-                        <Heart
-                          key={i}
-                          className={`h-3.5 w-3.5 ${
-                            i < player.lives
-                              ? "fill-[#F85149] text-[#F85149]"
-                              : "text-[#30363D]"
-                          }`}
-                        />
-                      ))}
-                    </div>
+          <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
+            {/* Main Arena */}
+            <div className="pixel-panel-lg bg-[#0a101d]/92 p-6 backdrop-blur-md">
+              {gameState.phase === "waiting" ? (
+                <div className="space-y-5">
+                  <div>
+                    <h2 className="font-pixel text-base font-bold text-[#E6EDF3]">
+                      WAITING ROOM ({gameState.players.length}/8 PLAYERS)
+                    </h2>
+                    <p className="mt-1.5 font-mono text-xs text-[#94A3B8] sm:text-sm">
+                      Share code{" "}
+                      <strong className="font-pixel text-[#E6EDF3]">
+                        {roomCode}
+                      </strong>{" "}
+                      with teammates, or add a local bot to test the turn loop.
+                    </p>
                   </div>
-                );
-              })}
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleStartGame}
+                      disabled={gameState.players.length < 2}
+                      className="pixel-btn inline-flex cursor-pointer items-center gap-2 bg-[#FF4D6D] px-5 py-2.5 font-pixel text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      <span>
+                        START MATCH{" "}
+                        {gameState.players.length < 2 ? "(NEED 2+)" : ""}
+                      </span>
+                    </button>
+
+                    {!isSupabaseConfigured && (
+                      <button
+                        type="button"
+                        onClick={handleAddBot}
+                        disabled={gameState.players.length >= 8}
+                        className="pixel-btn inline-flex cursor-pointer items-center gap-1.5 bg-[#11192c] px-4 py-2.5 font-pixel text-xs font-bold text-[#38BDF8]"
+                      >
+                        <Bot className="h-4 w-4" />
+                        <span>+ PRACTICE BOT</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : gameState.phase === "finished" ? (
+                <div className="space-y-5 py-4 text-center">
+                  <Crown className="mx-auto h-10 w-10 text-[#FACC15]" />
+                  <div>
+                    <p className="font-pixel text-[10px] uppercase tracking-wider text-[#94A3B8]">
+                      {gameState.deck === "general"
+                        ? "LAST PLAYER STANDING"
+                        : "LAST ENGINEER STANDING"}
+                    </p>
+                    <h2 className="font-pixel mt-2 text-2xl font-bold text-[#E6EDF3] sm:text-3xl">
+                      {gameState.winnerName} WINS!
+                    </h2>
+                  </div>
+                  <div className="flex justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleStartGame}
+                      className="pixel-btn inline-flex cursor-pointer items-center gap-2 bg-[#38BDF8] px-5 py-2.5 font-pixel text-xs font-bold text-[#070b14]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>REMATCH</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Active Playing State */
+                <div className="space-y-5">
+                  <div className="flex items-center justify-between font-pixel text-[11px]">
+                    <span className="text-[#94A3B8]">
+                      TURN:{" "}
+                      <strong className="text-[#38BDF8]">
+                        {activePlayer?.name}
+                        {isMyTurn ? " (YOU)" : ""}
+                      </strong>
+                    </span>
+                    <span
+                      className="inline-flex items-center gap-1 font-bold tabular-nums"
+                      style={{ color: timerColor }}
+                    >
+                      <Timer className="h-3.5 w-3.5" />
+                      {timeRemainingSec.toFixed(1)}s
+                    </span>
+                  </div>
+
+                  <div className="h-2 w-full overflow-hidden border border-[#1e293b] bg-[#070b14]">
+                    <div
+                      className="h-full transition-[background-color] duration-150"
+                      style={{
+                        width: `${timerPercent}%`,
+                        backgroundColor: timerColor,
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <h2 className="font-display text-2xl font-bold text-[#E6EDF3]">
+                      {currentPrompt.question}
+                    </h2>
+                    {currentPrompt.hint && (
+                      <p className="mt-1 font-mono text-xs text-[#94A3B8]">
+                        {currentPrompt.hint}
+                      </p>
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSubmitTurn}>
+                    <div
+                      key={shakeKey}
+                      className={`pixel-panel flex items-center gap-2 bg-[#070b14] p-1.5 ${
+                        shakeKey > 0
+                          ? "animate-shake border-[#EF4444]"
+                          : isMyTurn
+                          ? "border-[#38BDF8]"
+                          : "border-[#334155] opacity-60"
+                      }`}
+                    >
+                      <span className="pl-2 font-pixel text-sm font-bold text-[#38BDF8]">
+                        &gt;
+                      </span>
+                      <input
+                        ref={inputRef}
+                        type="text"
+                        value={input}
+                        onChange={(e) => {
+                          setInput(e.target.value);
+                          if (feedback) setFeedback(null);
+                        }}
+                        disabled={!isMyTurn || isValidating}
+                        placeholder={
+                          isMyTurn
+                            ? "Enter a unique valid answer..."
+                            : `Waiting for ${activePlayer?.name}...`
+                        }
+                        className="w-full bg-transparent px-1 py-1.5 font-mono text-sm text-[#E6EDF3] placeholder-[#64748B] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!isMyTurn || isValidating}
+                        className="pixel-btn inline-flex cursor-pointer items-center gap-1 bg-[#FF4D6D] px-3 py-1.5 font-pixel text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {isValidating ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <>
+                            <span>LOCK</span>
+                            <CornerDownLeft className="h-3 w-3" />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    {feedback && (
+                      <p className="mt-2 font-mono text-xs text-[#FCA5A5]">
+                        {feedback}
+                      </p>
+                    )}
+                  </form>
+
+                  {/* Used Answers Chips */}
+                  <div className="border-t-2 border-[#1e293b] pt-4">
+                    <p className="mb-2 font-pixel text-[10px] uppercase tracking-wider text-[#94A3B8]">
+                      CLAIMED THIS ROUND ({gameState.usedAnswers.length})
+                    </p>
+                    {gameState.usedAnswers.length === 0 ? (
+                      <p className="font-mono text-xs text-[#64748B]">
+                        No answers locked yet — first move is yours.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {gameState.usedAnswers.map((u) => (
+                          <span
+                            key={u.canonical}
+                            className="rounded-[2px] border border-[#334155] bg-[#070b14] px-2.5 py-1 font-mono text-xs text-[#E6EDF3]"
+                          >
+                            {u.canonical}{" "}
+                            <span className="text-[#94A3B8]">
+                              ({u.playerName})
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-          </aside>
-        </div>
-      </main>
+
+            {/* Players Sidebar */}
+            <aside className="pixel-panel-lg bg-[#0a101d]/92 p-4 backdrop-blur-md">
+              <div className="mb-3 flex items-center justify-between border-b-2 border-[#1e293b] pb-2.5">
+                <span className="inline-flex items-center gap-1.5 font-pixel text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  <Users className="h-3.5 w-3.5" />
+                  <span>ROSTER</span>
+                </span>
+                <span className="font-pixel text-[11px] text-[#94A3B8]">
+                  {gameState.players.length}/8
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {gameState.players.map((player, idx) => {
+                  const isTurn =
+                    gameState.phase === "playing" &&
+                    idx === gameState.activePlayerIndex;
+                  const eliminated = player.lives <= 0;
+
+                  return (
+                    <div
+                      key={player.id}
+                      className={`pixel-panel flex items-center justify-between px-3 py-2.5 ${
+                        eliminated
+                          ? "bg-[#070b14]/50 opacity-45"
+                          : isTurn
+                          ? "border-[#38BDF8] bg-[#38BDF8]/15"
+                          : "bg-[#070b14]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {player.isBot && (
+                          <Bot className="h-3.5 w-3.5 text-[#94A3B8]" />
+                        )}
+                        <span className="font-mono text-xs font-bold text-[#E6EDF3]">
+                          {player.name}
+                          {player.id === playerId ? " (you)" : ""}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {Array.from({ length: STARTING_LIVES }).map((_, i) => (
+                          <Heart
+                            key={i}
+                            className={`h-3.5 w-3.5 ${
+                              i < player.lives
+                                ? "fill-[#EF4444] text-[#EF4444]"
+                                : "text-[#334155]"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
+          </div>
+        </main>
+      </div>
 
       <HowToPlayModal isOpen={howToOpen} onClose={() => setHowToOpen(false)} />
     </div>

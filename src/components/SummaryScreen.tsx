@@ -43,7 +43,6 @@ export function SummaryScreen({
   const [copied, setCopied] = useState(false);
   const [openDrawerIds, setOpenDrawerIds] = useState<Record<string, boolean>>(
     () => {
-      // Expand the first prompt's Deep Cuts drawer by default so users discover it immediately
       const firstId = session.rounds[0]?.promptId;
       return firstId ? { [firstId]: true } : {};
     }
@@ -51,6 +50,7 @@ export function SummaryScreen({
 
   const dayNumber = getDayNumber(session.utcDate);
   const rank = getDepthRank(session.totalScore);
+  const totalDepthMeters = session.totalScore * 10;
 
   const toggleDrawer = (promptId: string) => {
     setOpenDrawerIds((prev) => ({
@@ -75,7 +75,6 @@ export function SummaryScreen({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Fallback copy via textarea
       const el = document.createElement("textarea");
       el.value = text;
       document.body.appendChild(el);
@@ -92,55 +91,55 @@ export function SummaryScreen({
   );
 
   return (
-    <div className="animate-slide-up space-y-6">
+    <div className="animate-slide-up space-y-5">
       {/* Hero Summary Card */}
-      <section className="rounded-xl border border-[#30363D] bg-[#161B22] p-6 shadow-xl">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#30363D] pb-5">
+      <section className="pixel-panel-lg bg-[#0a101d]/92 p-5 backdrop-blur-md sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#1e293b] pb-5">
           <div>
-            <div className="flex items-center gap-2 font-mono text-xs text-[#8B949E]">
-              <span>CacheMiss #{dayNumber}</span>
+            <div className="flex flex-wrap items-center gap-2 font-pixel text-[10px] text-[#94A3B8]">
+              <span>CACHEMISS #{dayNumber}</span>
               <span>•</span>
               <span>{session.utcDate} UTC</span>
               <span>•</span>
-              <span className="text-[#58A6FF]">
+              <span className="text-[#38BDF8]">
                 {TRACK_LABELS[session.track]}
               </span>
             </div>
-            <h2 className="mt-2 flex items-center gap-2.5 text-2xl font-bold text-[#E6EDF3] sm:text-3xl">
-              <Trophy className="h-7 w-7 text-[#F0883E]" />
-              <span>Daily Run Complete</span>
+            <h2 className="font-pixel mt-2 flex items-center gap-2.5 text-xl font-bold text-[#E6EDF3] sm:text-2xl">
+              <Trophy className="h-6 w-6 text-[#FACC15]" />
+              <span>DAILY RUN COMPLETE</span>
             </h2>
             <p
-              className="mt-1 font-mono text-sm font-semibold"
+              className="mt-1.5 font-mono text-xs font-semibold sm:text-sm"
               style={{ color: rank.color }}
             >
               {rank.title}{" "}
-              <span className="font-normal text-[#8B949E]">
+              <span className="font-normal text-[#94A3B8]">
                 — {rank.subtitle}
               </span>
             </p>
           </div>
 
-          <div className="flex items-center gap-5">
-            <div className="text-right">
-              <div className="font-mono text-3xl font-extrabold text-[#E6EDF3] sm:text-4xl">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="pixel-panel bg-[#070b14] px-3.5 py-2 text-right">
+              <div className="font-pixel text-2xl font-bold text-[#FACC15]">
                 {session.totalScore}
-                <span className="text-lg font-normal text-[#8B949E]">
+                <span className="text-xs font-normal text-[#94A3B8]">
                   /700
                 </span>
               </div>
-              <div className="font-mono text-[11px] uppercase tracking-wider text-[#8B949E]">
-                Total Score
+              <div className="font-pixel text-[9px] text-[#38BDF8]">
+                {totalDepthMeters.toLocaleString()}m TOTAL DEPTH
               </div>
             </div>
 
-            <div className="rounded-lg border border-[#30363D] bg-[#0D1117] px-3.5 py-2 text-center">
-              <div className="flex items-center justify-center gap-1 font-mono text-xl font-bold text-[#F0883E]">
+            <div className="pixel-panel bg-[#070b14] px-3.5 py-2 text-center">
+              <div className="flex items-center justify-center gap-1 font-pixel text-xl font-bold text-[#F97316]">
                 <Flame className="h-4 w-4" />
                 <span>{streak.currentStreak}</span>
               </div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-[#8B949E]">
-                Day Streak
+              <div className="font-pixel text-[9px] text-[#94A3B8]">
+                STREAK
               </div>
             </div>
           </div>
@@ -148,8 +147,8 @@ export function SummaryScreen({
 
         {/* Emoji Grid Preview + Share & Actions */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2 rounded-lg border border-[#30363D] bg-[#0D1117] px-3.5 py-2">
-            <span className="font-mono text-xs text-[#8B949E]">RUN:</span>
+          <div className="pixel-panel flex items-center gap-2 bg-[#070b14] px-3.5 py-2">
+            <span className="font-pixel text-[10px] text-[#94A3B8]">RUN:</span>
             <span
               className="text-lg tracking-widest"
               aria-label="Emoji score grid"
@@ -162,50 +161,50 @@ export function SummaryScreen({
             <button
               type="button"
               onClick={handleShare}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#E6EDF3] px-4 py-2 font-mono text-xs font-bold text-[#0D1117] transition-opacity hover:opacity-90"
+              className="pixel-btn inline-flex cursor-pointer items-center gap-2 bg-[#E6EDF3] px-4 py-2 font-pixel text-[11px] font-bold text-[#070b14]"
             >
               {copied ? (
                 <>
                   <Check className="h-4 w-4 text-[#16A34A]" />
-                  <span>Copied Grid!</span>
+                  <span>COPIED GRID!</span>
                 </>
               ) : (
                 <>
                   <Share2 className="h-4 w-4" />
-                  <span>Share Result</span>
+                  <span>SHARE RESULT</span>
                 </>
               )}
             </button>
 
             <Link
               href="/multiplayer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#30363D] bg-[#0D1117] px-3.5 py-2 font-mono text-xs font-semibold text-[#58A6FF] transition-colors hover:border-[#58A6FF]/60"
+              className="pixel-btn inline-flex items-center gap-1.5 bg-[#11192c] px-3.5 py-2 font-pixel text-[11px] font-bold text-[#38BDF8]"
             >
               <Swords className="h-3.5 w-3.5" />
-              <span>Merge Conflict</span>
+              <span>MERGE CONFLICT</span>
             </Link>
 
             <button
               type="button"
               onClick={onReplayPractice}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#30363D] bg-[#0D1117] px-3 py-2 font-mono text-xs text-[#8B949E] transition-colors hover:text-[#E6EDF3]"
+              className="pixel-btn inline-flex cursor-pointer items-center gap-1.5 bg-[#11192c] px-3 py-2 font-pixel text-[10px] text-[#94A3B8] hover:text-[#E6EDF3]"
               title="Reset today's local run for this track"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Track</span>
+              <span>RESET</span>
             </button>
           </div>
         </div>
 
         {/* Try other tracks */}
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#30363D]/70 pt-4 font-mono text-xs text-[#8B949E]">
-          <span>Switch daily track:</span>
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t-2 border-[#1e293b] pt-4 font-pixel text-[10px] text-[#94A3B8]">
+          <span>SWITCH TRACK:</span>
           {otherTracks.map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => onSwitchTrack(t)}
-              className="cursor-pointer rounded border border-[#30363D] bg-[#0D1117] px-2.5 py-1 text-[#E6EDF3] transition-colors hover:border-[#58A6FF]"
+              className="pixel-btn cursor-pointer bg-[#11192c] px-2.5 py-1 text-[#E6EDF3]"
             >
               {TRACK_LABELS[t]}
             </button>
@@ -214,17 +213,15 @@ export function SummaryScreen({
       </section>
 
       {/* Round-by-Round Breakdown + Deep Cuts You Missed */}
-      <section className="rounded-xl border border-[#30363D] bg-[#161B22] p-6 shadow-xl">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="font-mono text-base font-bold text-[#E6EDF3]">
-              Stack Breakdown &amp; Deep Cuts You Missed
-            </h3>
-            <p className="text-xs text-[#8B949E]">
-              Expand any frame to inspect 3 high-value Assembly / Root Cause
-              answers.
-            </p>
-          </div>
+      <section className="pixel-panel-lg bg-[#0a101d]/92 p-5 backdrop-blur-md sm:p-6">
+        <div className="mb-4">
+          <h3 className="font-pixel text-sm font-bold text-[#E6EDF3] sm:text-base">
+            STACK BREAKDOWN &amp; DEEP CUTS YOU MISSED
+          </h3>
+          <p className="mt-1 font-mono text-xs text-[#94A3B8]">
+            Expand any frame to inspect 3 high-value Assembly / Root Cause
+            answers.
+          </p>
         </div>
 
         <div className="space-y-3">
@@ -236,27 +233,27 @@ export function SummaryScreen({
             return (
               <div
                 key={`${round.promptId}-${idx}`}
-                className="overflow-hidden rounded-lg border border-[#30363D] bg-[#0D1117]"
+                className="pixel-panel overflow-hidden bg-[#070b14]/95"
               >
                 <button
                   type="button"
                   onClick={() => toggleDrawer(round.promptId)}
                   aria-expanded={isOpen}
-                  className="flex w-full cursor-pointer items-center justify-between gap-4 p-4 text-left transition-colors hover:bg-[#161B22]/60"
+                  className="flex w-full cursor-pointer items-center justify-between gap-4 p-3.5 text-left transition-colors hover:bg-[#11192c]/60"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs text-[#8B949E]">
+                      <span className="font-pixel text-[11px] text-[#94A3B8]">
                         #{idx + 1}
                       </span>
-                      <span className="text-sm font-semibold text-[#E6EDF3]">
+                      <span className="font-display text-sm font-bold text-[#E6EDF3]">
                         {round.question}
                       </span>
                     </div>
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-xs">
                       <span
-                        className="rounded px-2 py-0.5 font-semibold"
+                        className="rounded-[2px] px-2 py-0.5 font-pixel text-[10px] font-bold"
                         style={{
                           color: tierMeta.color,
                           backgroundColor: tierMeta.bgTint,
@@ -265,14 +262,14 @@ export function SummaryScreen({
                       >
                         {tierMeta.displayName}
                       </span>
-                      <span className="text-[#E6EDF3]">
+                      <span className="font-semibold text-[#E6EDF3]">
                         {round.canonical ? round.canonical : "No valid answer"}
                       </span>
                       {round.rawInput &&
                         round.canonical &&
                         round.rawInput.toLowerCase() !==
                           round.canonical.toLowerCase() && (
-                          <span className="text-[#8B949E]">
+                          <span className="text-[#94A3B8]">
                             (typed: &quot;{round.rawInput}&quot;)
                           </span>
                         )}
@@ -281,39 +278,39 @@ export function SummaryScreen({
 
                   <div className="flex shrink-0 items-center gap-3">
                     <span
-                      className="font-mono text-sm font-bold"
+                      className="font-pixel text-sm font-bold"
                       style={{ color: tierMeta.color }}
                     >
                       +{round.points}
                     </span>
                     {isOpen ? (
-                      <ChevronUp className="h-4 w-4 text-[#8B949E]" />
+                      <ChevronUp className="h-4 w-4 text-[#94A3B8]" />
                     ) : (
-                      <ChevronDown className="h-4 w-4 text-[#8B949E]" />
+                      <ChevronDown className="h-4 w-4 text-[#94A3B8]" />
                     )}
                   </div>
                 </button>
 
                 {isOpen && (
-                  <div className="border-t border-[#30363D] bg-[#161B22]/50 px-4 py-3.5">
-                    <div className="mb-2.5 flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#F0883E]">
+                  <div className="border-t-2 border-[#1e293b] bg-[#0a101d]/80 px-4 py-3.5">
+                    <div className="mb-2.5 flex items-center gap-1.5 font-pixel text-[10px] font-bold uppercase tracking-wider text-[#F97316]">
                       <Sparkles className="h-3.5 w-3.5" />
-                      <span>Deep Cuts You Missed</span>
+                      <span>DEEP CUTS YOU MISSED</span>
                     </div>
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {deepCuts.map((dc) => {
                         const dcMeta = getTierMeta(dc.tier);
                         return (
                           <div
                             key={dc.canonical}
-                            className="rounded-md border border-[#30363D] bg-[#0D1117] p-3"
+                            className="rounded-[2px] border border-[#1e293b] bg-[#070b14] p-3"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-mono text-xs font-bold text-[#E6EDF3]">
                                 {dc.canonical}
                               </span>
                               <span
-                                className="rounded px-2 py-0.5 font-mono text-[10px] font-semibold"
+                                className="rounded-[2px] px-2 py-0.5 font-pixel text-[9px] font-bold"
                                 style={{
                                   color: dcMeta.color,
                                   backgroundColor: dcMeta.bgTint,
@@ -323,7 +320,7 @@ export function SummaryScreen({
                                 {dcMeta.displayName} • +{dcMeta.points}
                               </span>
                             </div>
-                            <p className="mt-1 text-xs leading-relaxed text-[#8B949E]">
+                            <p className="mt-1 font-mono text-xs leading-relaxed text-[#94A3B8]">
                               {dc.explanation}
                             </p>
                           </div>
