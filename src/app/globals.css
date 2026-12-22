@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --bg-primary: #0D1117;
-  --bg-surface: #161B22;
-  --bg-elevated: #1C2128;
-  --border-default: #30363D;
+  --bg-primary: #070b14;
+  --bg-surface: #0a101d;
+  --bg-elevated: #11192c;
+  --border-default: #334155;
   --text-primary: #E6EDF3;
-  --text-muted: #8B949E;
+  --text-muted: #94A3B8;
 }
 
 @theme inline {
@@ -15,47 +15,86 @@
   --color-border: var(--border-default);
   --color-foreground: var(--text-primary);
   --color-muted: var(--text-muted);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-pixel: var(--font-silkscreen), ui-monospace, monospace;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 html,
 body {
-  background-color: #0D1117;
+  background-color: #070b14;
   color: #E6EDF3;
-  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   color-scheme: dark;
 }
 
-/* Subtle terminal grid background */
-.bg-terminal-grid {
-  background-image:
-    linear-gradient(to right, rgba(48, 54, 61, 0.22) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(48, 54, 61, 0.22) 1px, transparent 1px);
-  background-size: 32px 32px;
-  background-position: 0 0;
+.font-pixel {
+  font-family: var(--font-silkscreen), ui-monospace, monospace;
 }
 
-@keyframes gridDiveParallax {
-  from {
-    background-position-y: 0px;
-  }
-  to {
-    background-position-y: -192px;
-  }
+.font-display {
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
 }
 
-.bg-terminal-grid-diving {
-  animation: gridDiveParallax 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+/* Chunky retro pixel-art panels & buttons */
+.pixel-panel {
+  border: 2px solid #334155;
+  border-radius: 2px;
+  box-shadow: 4px 4px 0 #000000;
+}
+
+.pixel-panel-lg {
+  border: 3px solid #475569;
+  border-radius: 2px;
+  box-shadow: 6px 6px 0 #000000;
+}
+
+.pixel-btn {
+  border: 2px solid #000000;
+  border-radius: 2px;
+  box-shadow: 4px 4px 0 #000000;
+  transition: transform 80ms ease, box-shadow 80ms ease, filter 120ms ease;
+}
+
+.pixel-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.pixel-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.pixel-pip {
+  border: 2px solid #1e293b;
+  border-radius: 1px;
+  box-shadow: 2px 2px 0 #000000;
+}
+
+/* Subtle CRT scanline overlay (very low opacity so text stays razor-sharp) */
+.crt-scanlines {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.7) 0px,
+    rgba(255, 255, 255, 0.7) 1px,
+    transparent 1px,
+    transparent 3px
+  );
 }
 
 /* Root Cause gold-coral gradient text & badge */
 .root-cause-gradient {
-  background: linear-gradient(135deg, #FF7B72 0%, #F0883E 100%);
+  background: linear-gradient(135deg, #FF7B72 0%, #F97316 55%, #FACC15 100%);
 }
 
 .root-cause-text-gradient {
-  background: linear-gradient(135deg, #FF7B72 0%, #F0883E 100%);
+  background: linear-gradient(135deg, #FF7B72 0%, #F97316 55%, #FACC15 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -73,7 +112,7 @@ body {
 }
 
 .animate-shake {
-  animation: shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 @keyframes impactShake {
@@ -95,7 +134,7 @@ body {
 }
 
 .animate-impact-shake {
-  animation: impactShake 0.36s ease-out both;
+  animation: impactShake 0.34s ease-out both;
 }
 
 @keyframes missGlitch {
@@ -104,11 +143,11 @@ body {
     filter: none;
   }
   20% {
-    transform: translateX(-4px) skewX(-2deg);
+    transform: translateX(-4px);
     filter: brightness(1.15);
   }
   40% {
-    transform: translateX(4px) skewX(2deg);
+    transform: translateX(4px);
   }
   60% {
     transform: translateX(-2px);
@@ -119,77 +158,31 @@ body {
 }
 
 .animate-miss-glitch {
-  animation: missGlitch 0.35s steps(2, end) both;
+  animation: missGlitch 0.32s steps(2, end) both;
 }
 
 @keyframes trapSnap {
   0% {
-    transform: translateY(10px) scale(0.98);
+    transform: translateY(10px);
   }
   55% {
-    transform: translateY(-4px) scale(1.02);
+    transform: translateY(-4px);
   }
   100% {
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .animate-trap-snap {
-  animation: trapSnap 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
-@keyframes scanlineSweep {
-  0% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.75;
-  }
-  100% {
-    transform: translateY(220%);
-    opacity: 0;
-  }
-}
-
-.animate-scanline-sweep {
-  animation: scanlineSweep 0.75s ease-out both;
-}
-
-@keyframes lockRing {
-  0% {
-    box-shadow: 0 0 0 0 var(--lock-color, rgba(88, 166, 255, 0.55));
-  }
-  100% {
-    box-shadow: 0 0 0 12px rgba(0, 0, 0, 0);
-  }
-}
-
-.animate-lock-ring {
-  animation: lockRing 0.65s ease-out both;
-}
-
-@keyframes sparkBurst {
-  0% {
-    opacity: 1;
-    transform: scale(0.5);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.45);
-  }
-}
-
-.animate-spark-burst {
-  animation: sparkBurst 0.65s ease-out forwards;
+  animation: trapSnap 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 @keyframes pulseGlow {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(240, 136, 62, 0.35);
+    box-shadow: 6px 6px 0 #000000, 0 0 0 0 rgba(249, 115, 22, 0.35);
   }
   50% {
-    box-shadow: 0 0 22px 2px rgba(240, 136, 62, 0.55);
+    box-shadow: 6px 6px 0 #000000, 0 0 24px 2px rgba(249, 115, 22, 0.55);
   }
 }
 
@@ -200,7 +193,7 @@ body {
 @keyframes slideUpFade {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -209,18 +202,14 @@ body {
 }
 
 .animate-slide-up {
-  animation: slideUpFade 0.22s ease-out both;
+  animation: slideUpFade 0.2s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bg-terminal-grid-diving,
   .animate-shake,
   .animate-impact-shake,
   .animate-miss-glitch,
   .animate-trap-snap,
-  .animate-scanline-sweep,
-  .animate-lock-ring,
-  .animate-spark-burst,
   .animate-root-pulse,
   .animate-slide-up {
     animation: none !important;
